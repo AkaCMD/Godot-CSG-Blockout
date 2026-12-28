@@ -13,6 +13,7 @@ var _opening_tool: CsgBlockoutOpeningTool
 var _export_plugin: CsgBlockoutExportPlugin
 var _frozen_inspector: CsgBlockoutFrozenInspector
 var _mesh_inspector: CsgBlockoutMeshInspector
+var _material_inspector: CsgBlockoutMaterialInspector
 var outliner: CsgBlockoutOutliner
 var _outliner_dock: Control
 
@@ -120,6 +121,8 @@ func _enter_tree() -> void:
 	add_inspector_plugin(_frozen_inspector)
 	_mesh_inspector = CsgBlockoutMeshInspector.new()
 	add_inspector_plugin(_mesh_inspector)
+	_material_inspector = CsgBlockoutMaterialInspector.new()
+	add_inspector_plugin(_material_inspector)
 
 	outliner = CsgBlockoutOutliner.new()
 	_outliner_dock = CsgBlockoutCompat.add_dock(self, outliner, CsgBlockoutI18n.t("OUTLINER_TITLE"), load("res://addons/csg_blockout/res/icons/box.svg") as Texture2D)
@@ -416,6 +419,9 @@ func _exit_tree() -> void:
 	if _mesh_inspector != null:
 		remove_inspector_plugin(_mesh_inspector)
 		_mesh_inspector = null
+	if _material_inspector != null:
+		remove_inspector_plugin(_material_inspector)
+		_material_inspector = null
 	CsgBlockoutManifoldCheck.clear_edges()
 	if scene_changed.is_connected(_on_scene_changed):
 		scene_changed.disconnect(_on_scene_changed)

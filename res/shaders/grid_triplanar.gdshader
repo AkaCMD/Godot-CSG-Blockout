@@ -15,6 +15,7 @@ uniform float sub_line_thickness : hint_range(0.001, 0.05, 0.001) = 0.01;
 uniform float triplanar_sharpness : hint_range(1.0, 32.0, 0.5) = 8.0;
 uniform bool use_checker = true;
 uniform bool world_aligned = true;
+uniform bool box_uv_aligned = false;
 
 group_uniforms MaterialProperties;
 uniform float roughness : hint_range(0.0, 1.0, 0.05) = 0.75;
@@ -63,7 +64,7 @@ vec3 sample_plane(vec2 uv) {
 	return base;
 }
 
-void fragment() {
+vec3 sample_triplanar() {
 	vec3 pos = (world_aligned ? v_world_pos : v_local_pos) / max(grid_scale, 0.001);
 	vec3 norm = normalize(world_aligned ? v_world_normal : v_local_normal);
 	
@@ -79,9 +80,31 @@ void fragment() {
 	vec3 col_y = sample_plane(uv_y);
 	vec3 col_z = sample_plane(uv_z);
 	
-	vec3 final_color = col_x * weights.x + col_y * weights.y + col_z * weights.z;
-	
-	ALBEDO = final_color;
+	return col_x * weights.x + col_y * weights.y + col_z * weights.z;
+}
+
+vec3 sample_grid(vec2 uv) {
+	if (!world_aligned && box_uv_aligned) {
+		// CSG preserves the box's normalized face UVs when clipping it into a
+		// combined mesh. Recover the face dimensions in meters from their gradients.
+		vec2 uv_dx = dFdx(uv);
+		vec2 uv_dy = dFdy(uv);
+		float uv_area = abs(uv_dx.x * uv_dy.y - uv_dx.y * uv_dy.x);
+		if (uv_area > 0.0) {
+			vec3 pos_dx = dFdx(v_world_pos);
+			vec3 pos_dy = dFdy(v_world_pos);
+			vec2 face_size = vec2(
+				length(pos_dx * uv_dy.y - pos_dy * uv_dx.y),
+				length(pos_dy * uv_dx.x - pos_dx * uv_dy.x)
+			) / uv_area;
+			return sample_plane((uv - vec2(0.5)) * face_size / max(grid_scale, 0.001));
+		}
+	}
+	return sample_triplanar();
+}
+
+void fragment() {
+	ALBEDO = sample_grid(UV);
 	ROUGHNESS = roughness;
 	METALLIC = metallic;
 }
