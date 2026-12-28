@@ -45,6 +45,7 @@ func _ready() -> void:
 	pawn.name = "CSGBlockoutTestPawn"
 	pawn.capture_mouse = not test_mode
 	pawn.hud_text = String(request.get("hud", ""))
+	pawn.camera_text = request.get("camera_text", {})
 	pawn.setup(request.get("metrics", {}), spawn)
 	scene.add_child(pawn)
 	if test_mode:

@@ -72,7 +72,7 @@ In Godot, go to **Project -> Project Settings -> Plugins**, find **CSG_Blockout*
 2. **Cut a doorway**: click **Door**, then click a wall. The cut is aligned to the wall, goes through its full thickness and sits on the floor.
 3. **Shape it**: drag the arrows on a selected shape's faces to push or pull them, or click a dimension label and type a size. The arrow keys nudge by one grid step and `[` / `]` change the grid size.
 4. **Check the scale**: add a **Player Reference** to see your character's capsule, jump height and sprint-jump arc, then click **Check** in the toolbar. Steep slopes and low ceilings are highlighted, and **Next ›** takes you from one to the next.
-5. **Play it**: click **Play** to drop a first-person test character at the spot you're looking at. It jumps as high and as far as your player metrics say.
+5. **Play it**: click **Play** to drop a test character at the spot you're looking at. It jumps as high and as far as your player metrics say.
 6. **Freeze it**: click **Freeze** when the room is done. Unfreeze it whenever you want to change it again.
 
 Every tool does one thing and hands control back, and the card at the top of the viewport always says what the next step is. Double-click a tool to keep it on; `Esc` or a right-click leaves it. **⋯ › Shortcuts** lists every key.
@@ -99,7 +99,7 @@ Every tool does one thing and hands control back, and the card at the top of the
 - **Level check**: flags walkable slopes that are too steep and ceilings below standing or crouch height, highlighted in the viewport and listed in the outliner's Checks tab.
 - **Jump check and ruler**: select two objects to see whether the gap is jumpable, or drag a ruler between any two points.
 - **Semantic tags**: mark shapes as wall, floor, hazard or interactive. They get color-coded grid materials and metadata your game can read, and you can export an SVG legend for design docs.
-- **Play From Here**: run the scene with a first-person test character (WASD, jump, sprint, crouch) at the viewport center or the cursor. It walks up and down stairs as high as `max_step_height`, the number the stairs warn with. Blockout without collision gets it for the run, so you never fall through. No input map changes, no autoloads.
+- **Play From Here**: run the scene with a test character (WASD, jump, sprint, crouch) at the viewport center or the cursor. Press `V` to switch between first and third person and `C` to adjust the third-person camera. It walks up and down stairs as high as `max_step_height`, the number the stairs warn with. Blockout without collision gets it for the run, so you never fall through. No input map changes, no autoloads.
 
 ### Organize
 - **Blockout outliner** (dock tab): only CSG trees and frozen blockout, with operation icons, show/hide, solo, lock, filter, group/ungroup, and semantic names like `Wall_Corridor_01`.

@@ -156,6 +156,48 @@ const STRINGS: Dictionary = {
 		"pt": "WASD mover · Espaço pular · Shift correr · Ctrl agachar · R voltar ao início · Esc mouse · F8 parar",
 		"ru": "WASD ходьба · Пробел прыжок · Shift бег · Ctrl присесть · R к старту · Esc мышь · F8 стоп",
 	},
+	"PLAY_CAMERA_FIRST": {
+		"zh": "第一人称", "en": "First person", "ja": "一人称", "ko": "1인칭",
+		"es": "Primera persona", "pt": "Primeira pessoa", "ru": "От первого лица",
+	},
+	"PLAY_CAMERA_THIRD": {
+		"zh": "第三人称", "en": "Third person", "ja": "三人称", "ko": "3인칭",
+		"es": "Tercera persona", "pt": "Terceira pessoa", "ru": "От третьего лица",
+	},
+	"PLAY_CAMERA_CONTROLS": {
+		"zh": "V 切换视角 · C 镜头设置", "en": "V switch view · C camera settings",
+		"ja": "V 視点切替 · C カメラ設定", "ko": "V 시점 전환 · C 카메라 설정",
+		"es": "V cambiar vista · C ajustar cámara", "pt": "V alternar visão · C ajustar câmera",
+		"ru": "V сменить вид · C настройки камеры",
+	},
+	"PLAY_CAMERA_ZOOM": {
+		"zh": "滚轮缩放", "en": "Scroll zoom", "ja": "ホイールでズーム", "ko": "휠로 확대/축소",
+		"es": "Zoom con la rueda", "pt": "Zoom com a roda", "ru": "Масштаб колёсиком",
+	},
+	"PLAY_CAMERA_TITLE": {
+		"zh": "第三人称镜头", "en": "Third-person camera", "ja": "三人称カメラ", "ko": "3인칭 카메라",
+		"es": "Cámara en tercera persona", "pt": "Câmera em terceira pessoa", "ru": "Камера от третьего лица",
+	},
+	"PLAY_CAMERA_DISTANCE": {
+		"zh": "跟随距离", "en": "Follow distance", "ja": "追従距離", "ko": "추적 거리",
+		"es": "Distancia de seguimiento", "pt": "Distância de seguimento", "ru": "Дистанция до персонажа",
+	},
+	"PLAY_CAMERA_HEIGHT": {
+		"zh": "高度偏移", "en": "Height offset", "ja": "高さオフセット", "ko": "높이 오프셋",
+		"es": "Desplazamiento vertical", "pt": "Deslocamento vertical", "ru": "Смещение по высоте",
+	},
+	"PLAY_CAMERA_SHOULDER": {
+		"zh": "左右肩偏移", "en": "Shoulder offset", "ja": "肩越しの左右オフセット", "ko": "좌우 어깨 오프셋",
+		"es": "Desplazamiento lateral", "pt": "Deslocamento lateral", "ru": "Смещение относительно плеча",
+	},
+	"PLAY_CAMERA_FOV": {
+		"zh": "视野角", "en": "Field of view", "ja": "視野角", "ko": "시야각",
+		"es": "Campo de visión", "pt": "Campo de visão", "ru": "Угол обзора",
+	},
+	"PLAY_CAMERA_DONE": {
+		"zh": "继续试玩", "en": "Resume", "ja": "プレイを再開", "ko": "플레이 재개",
+		"es": "Reanudar", "pt": "Continuar", "ru": "Продолжить",
+	},
 	"PLAY_HERE_COLLISION_ADDED": {
 		"zh": "%d 块白盒没有碰撞，本次试玩已临时补上，场景没改",
 		"en": "%d blockout pieces had no collision: added for this run, scene unchanged",

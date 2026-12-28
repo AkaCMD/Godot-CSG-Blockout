@@ -1,6 +1,6 @@
 class_name CSGBlockoutTestPawn
 extends CharacterBody3D
-## First-person test character spawned by "Play From Here".
+## Test character spawned by "Play From Here", with first- and third-person views.
 ## Reads physical keys directly (no InputMap changes): WASD / arrows move, Space
 ## jumps, Shift sprints, Ctrl crouches, R respawns, Esc frees the mouse.
 ## Its numbers come from the player metrics: the jump reaches single_jump_height and
@@ -15,6 +15,21 @@ const EYE_OFFSET: float = 0.12
 const ACCELERATION: float = 40.0
 ## How fast (m/s) the view catches up after a step, so climbing doesn't jolt it.
 const STEP_CAMERA_SPEED: float = 2.5
+const FIRST_PERSON_FOV: float = 75.0
+const CAMERA_COLLISION_RADIUS: float = 0.15
+const CAMERA_ZOOM_STEP: float = 0.5
+const CAMERA_TEXT: Dictionary[String, String] = {
+	"PLAY_CAMERA_FIRST": "First person",
+	"PLAY_CAMERA_THIRD": "Third person",
+	"PLAY_CAMERA_CONTROLS": "V switch view · C camera settings",
+	"PLAY_CAMERA_ZOOM": "Scroll zoom",
+	"PLAY_CAMERA_TITLE": "Third-person camera",
+	"PLAY_CAMERA_DISTANCE": "Follow distance",
+	"PLAY_CAMERA_HEIGHT": "Height offset",
+	"PLAY_CAMERA_SHOULDER": "Shoulder offset",
+	"PLAY_CAMERA_FOV": "Field of view",
+	"PLAY_CAMERA_DONE": "Resume",
+}
 
 var metrics: Dictionary = {}
 var spawn: Transform3D = Transform3D.IDENTITY
@@ -22,8 +37,18 @@ var spawn: Transform3D = Transform3D.IDENTITY
 var capture_mouse: bool = true
 ## Localized controls line provided by the editor (runtime has no i18n tables).
 var hud_text: String = ""
+var camera_text: Dictionary = {}
 
 var _camera: Camera3D
+var _camera_panel: PanelContainer
+var _camera_probe: PhysicsShapeQueryParameters3D
+var _avatar: MeshInstance3D
+var _avatar_mesh: CapsuleMesh
+var _third_person: bool = false
+var _camera_distance: SpinBox
+var _camera_height: SpinBox
+var _camera_shoulder: SpinBox
+var _third_person_fov: SpinBox
 var _shape: CollisionShape3D
 var _capsule: CapsuleShape3D
 var _hud: Label
@@ -72,18 +97,89 @@ func setup(p_metrics: Dictionary, p_spawn: Transform3D) -> void:
 
 	_camera = Camera3D.new()
 	_camera.position.y = _height - EYE_OFFSET
-	_camera.fov = 75.0
+	_camera.fov = FIRST_PERSON_FOV
 	_camera.near = 0.05
 	add_child(_camera)
 
+	var probe_shape: SphereShape3D = SphereShape3D.new()
+	probe_shape.radius = CAMERA_COLLISION_RADIUS
+	_camera_probe = PhysicsShapeQueryParameters3D.new()
+	_camera_probe.shape = probe_shape
+	_camera_probe.exclude = [get_rid()]
+
+	_avatar_mesh = CapsuleMesh.new()
+	_avatar_mesh.radius = radius
+	_avatar_mesh.height = _height
+	var material: StandardMaterial3D = StandardMaterial3D.new()
+	material.albedo_color = Color(0.29, 0.66, 0.94)
+	_avatar_mesh.material = material
+	_avatar = MeshInstance3D.new()
+	_avatar.mesh = _avatar_mesh
+	_avatar.position = _shape.position
+	_avatar.hide()
+	add_child(_avatar)
+
 	var layer: CanvasLayer = CanvasLayer.new()
+	var overlay: VBoxContainer = VBoxContainer.new()
+	overlay.position = Vector2(16, 12)
+	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(overlay)
 	_hud = Label.new()
-	_hud.position = Vector2(16, 12)
+	_hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hud.add_theme_color_override(&"font_color", Color(1, 1, 1))
 	_hud.add_theme_color_override(&"font_outline_color", Color(0, 0, 0))
 	_hud.add_theme_constant_override(&"outline_size", 4)
-	layer.add_child(_hud)
+	overlay.add_child(_hud)
+	_build_camera_panel(overlay)
 	add_child(layer)
+
+func _build_camera_panel(overlay: VBoxContainer) -> void:
+	_camera_panel = PanelContainer.new()
+	_camera_panel.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_camera_panel.hide()
+	overlay.add_child(_camera_panel)
+	var content: VBoxContainer = VBoxContainer.new()
+	_camera_panel.add_child(content)
+	var title: Label = Label.new()
+	title.text = _camera_label("PLAY_CAMERA_TITLE")
+	content.add_child(title)
+	var grid: GridContainer = GridContainer.new()
+	grid.columns = 2
+	content.add_child(grid)
+	_camera_distance = _add_camera_setting(grid, "PLAY_CAMERA_DISTANCE", 0.5, 15.0, 0.1, 4.0, " m")
+	_camera_height = _add_camera_setting(grid, "PLAY_CAMERA_HEIGHT", -0.5, 3.0, 0.1, 0.3, " m")
+	_camera_shoulder = _add_camera_setting(grid, "PLAY_CAMERA_SHOULDER", -2.0, 2.0, 0.1, 0.5, " m")
+	_third_person_fov = _add_camera_setting(grid, "PLAY_CAMERA_FOV", 45.0, 110.0, 1.0, FIRST_PERSON_FOV, "°")
+	var resume: Button = Button.new()
+	resume.text = _camera_label("PLAY_CAMERA_DONE")
+	resume.pressed.connect(_set_camera_panel_open.bind(false))
+	content.add_child(resume)
+
+func _add_camera_setting(grid: GridContainer, key: String, minimum: float, maximum: float,
+		step: float, value: float, unit: String) -> SpinBox:
+	var label: Label = Label.new()
+	label.text = _camera_label(key)
+	grid.add_child(label)
+	var field: SpinBox = SpinBox.new()
+	field.accessibility_name = label.text
+	field.min_value = minimum
+	field.max_value = maximum
+	field.step = step
+	field.value = value
+	field.suffix = unit
+	grid.add_child(field)
+	return field
+
+func _camera_label(key: String) -> String:
+	return String(camera_text.get(key, CAMERA_TEXT[key]))
+
+func _set_camera_panel_open(open: bool) -> void:
+	_camera_panel.visible = open
+	if open:
+		_third_person = true
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	elif capture_mouse:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func _ready() -> void:
 	global_transform = spawn
@@ -96,44 +192,80 @@ func respawn() -> void:
 	velocity = Vector3.ZERO
 	_supported = false
 	_pitch = 0.0
+	_camera_drop = 0.0
 	_camera.rotation.x = 0.0
 
+func _input(event: InputEvent) -> void:
+	if _camera_panel.visible and event is InputEventKey and event.is_pressed() and not event.is_echo():
+		var key: Key = (event as InputEventKey).physical_keycode
+		if key == KEY_ESCAPE or key == KEY_C:
+			_set_camera_panel_open(false)
+			get_viewport().set_input_as_handled()
+
 func _unhandled_input(event: InputEvent) -> void:
+	if _camera_panel.visible:
+		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var mm: InputEventMouseMotion = event as InputEventMouseMotion
 		rotate_y(-mm.screen_relative.x * MOUSE_SENSITIVITY)
 		_pitch = clampf(_pitch - mm.screen_relative.y * MOUSE_SENSITIVITY, -1.5, 1.5)
-		_camera.rotation.x = _pitch
+		if not _third_person:
+			_camera.rotation.x = _pitch
 	elif event is InputEventKey and event.is_pressed() and not event.is_echo():
 		match (event as InputEventKey).physical_keycode:
 			KEY_ESCAPE:
 				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED else Input.MOUSE_MODE_CAPTURED
 			KEY_R:
 				respawn()
-	elif event is InputEventMouseButton and event.is_pressed() and capture_mouse and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+			KEY_V:
+				_third_person = not _third_person
+				get_viewport().set_input_as_handled()
+			KEY_C:
+				_set_camera_panel_open(true)
+				get_viewport().set_input_as_handled()
+	elif event is InputEventMouseButton and event.is_pressed():
+		var button: InputEventMouseButton = event as InputEventMouseButton
+		if button.button_index == MOUSE_BUTTON_WHEEL_UP or button.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			if _third_person:
+				var direction: float = -1.0 if button.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0
+				var scroll: float = button.factor if button.factor > 0.0 else 1.0
+				_camera_distance.value += direction * CAMERA_ZOOM_STEP * scroll
+				get_viewport().set_input_as_handled()
+		elif capture_mouse and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func _physics_process(delta: float) -> void:
-	_update_crouch()
+	var playing: bool = not _camera_panel.visible
+	var input: Vector2 = Vector2.ZERO
+	if playing:
+		_update_crouch()
+		if Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP):
+			input.y -= 1.0
+		if Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN):
+			input.y += 1.0
+		if Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT):
+			input.x -= 1.0
+		if Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT):
+			input.x += 1.0
+	_move_pawn(input, playing and Input.is_physical_key_pressed(KEY_SHIFT),
+		playing and Input.is_physical_key_pressed(KEY_SPACE), delta)
+	_camera_drop = move_toward(_camera_drop, 0.0, STEP_CAMERA_SPEED * delta)
+	if global_position.y < spawn.origin.y - 100.0:
+		respawn()
+	_place_camera()
+	_update_hud()
+
+func _move_pawn(input: Vector2, sprint: bool, jump: bool, delta: float) -> void:
 	var grounded: bool = is_on_floor() or _supported
 	if not grounded:
 		velocity.y -= _gravity * delta
-	elif Input.is_physical_key_pressed(KEY_SPACE) and not _crouched:
+	elif jump and not _crouched:
 		velocity.y = _jump_velocity
-	var input: Vector2 = Vector2.ZERO
-	if Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP):
-		input.y -= 1.0
-	if Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN):
-		input.y += 1.0
-	if Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT):
-		input.x -= 1.0
-	if Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT):
-		input.x += 1.0
 	var dir: Vector3 = (global_transform.basis * Vector3(input.x, 0.0, input.y))
 	dir.y = 0.0
 	dir = dir.normalized()
 	var speed: float = _walk_speed
-	if Input.is_physical_key_pressed(KEY_SHIFT) and not _crouched:
+	if sprint and not _crouched:
 		speed = _sprint_speed
 	elif _crouched:
 		speed = _walk_speed * 0.5
@@ -146,11 +278,6 @@ func _physics_process(delta: float) -> void:
 	else:
 		move_and_slide()
 		_supported = _follow_ground(grounded)
-	_camera_drop = move_toward(_camera_drop, 0.0, STEP_CAMERA_SPEED * delta)
-	_place_camera()
-	if global_position.y < spawn.origin.y - 100.0:
-		respawn()
-	_update_hud()
 
 func _update_crouch() -> void:
 	var want: bool = Input.is_physical_key_pressed(KEY_CTRL)
@@ -162,11 +289,33 @@ func _update_crouch() -> void:
 	var h: float = _crouch_height if _crouched else _height
 	_capsule.height = maxf(h, _capsule.radius * 2.0)
 	_shape.position.y = _capsule.height * 0.5
-	_place_camera()
+	_avatar_mesh.height = _capsule.height
+	_avatar.position = _shape.position
 
 func _place_camera() -> void:
 	var h: float = _crouch_height if _crouched else _height
-	_camera.position.y = h - EYE_OFFSET - _camera_drop
+	var eye: Vector3 = Vector3.UP * (h - EYE_OFFSET - _camera_drop)
+	_camera.rotation.x = _pitch
+	if not _third_person:
+		_camera.position = eye
+		_camera.fov = FIRST_PERSON_FOV
+		_avatar.hide()
+		return
+
+	var offset: Vector3 = Vector3(_camera_shoulder.value, 0.0, _camera_distance.value).rotated(Vector3.RIGHT, _pitch)
+	offset.y += _camera_height.value
+	# Sweep the full offset from the eye, including the shoulder and height offsets.
+	# cast_motion ignores initial overlaps, so retract if the eye is already obstructed.
+	_camera_probe.transform = Transform3D(Basis.IDENTITY, to_global(eye))
+	_camera_probe.motion = global_transform.basis * offset
+	_camera_probe.collision_mask = collision_mask
+	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
+	var fraction: float = 0.0
+	if space.intersect_shape(_camera_probe, 1).is_empty():
+		fraction = space.cast_motion(_camera_probe)[0]
+	_camera.position = eye + offset * fraction
+	_camera.fov = _third_person_fov.value
+	_avatar.visible = offset.length() * fraction > _capsule.radius + CAMERA_COLLISION_RADIUS
 
 ## Walks up a step: on the ground, when this frame's move runs into something too
 ## steep to walk on, looks for a walkable tread just past the contact no higher than
@@ -245,4 +394,10 @@ func _can_stand() -> bool:
 func _update_hud() -> void:
 	var flat: Vector2 = Vector2(velocity.x, velocity.z)
 	var controls: String = hud_text if not hud_text.is_empty() else "WASD move · Space jump · Shift sprint · Ctrl crouch · R respawn · Esc mouse · F8 stop"
-	_hud.text = "CSG Blockout · Play From Here\n%s\n%.1f m/s%s" % [controls, flat.length(), "  (crouched)" if _crouched else ""]
+	var view: String = _camera_label("PLAY_CAMERA_THIRD" if _third_person else "PLAY_CAMERA_FIRST")
+	var camera_controls: String = _camera_label("PLAY_CAMERA_CONTROLS")
+	if _third_person:
+		camera_controls += " · " + _camera_label("PLAY_CAMERA_ZOOM")
+	_hud.text = "CSG Blockout · Play From Here\n%s\n%s · %s\n%.1f m/s%s" % [
+		controls, view, camera_controls, flat.length(), "  (crouched)" if _crouched else "",
+	]

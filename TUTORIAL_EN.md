@@ -45,6 +45,8 @@ A tool does one thing and hands control back: draw one box or cut one door, and 
 
 A **room** is its own `CSGCombiner3D` holding a shell box and a hollow cut out of it. Wall and floor thickness, and whether the top is open, are in Project Settings under `addons/csg_blockout/room`. To resize a room, select it (it is selected right after drawing) or click one of its walls, then drag a face arrow or type a size: walls and floor keep their thickness, an open top stays open, and doors and windows in a moved wall move with it.
 
+To edit a floor or wall individually, select the room and click **Split Room** in **Blockout → Outliner**. Expand the room to select its parts. Existing doors, windows and cuts stay in place. Once split, each part resizes independently. Press `Ctrl + Z` to restore the original room.
+
 A box drawn on a CSG surface joins that surface's tree (so it merges with it); drawn on empty ground it goes to the scene root. Hold `Shift` while drawing to make it a separate object anyway.
 
 ### Cut doors, windows and openings
@@ -90,7 +92,9 @@ The **Blockout** dock tab lists only CSG trees and frozen blockout, with show/hi
 "⋯ > Tag As" marks the selection as **wall**, **floor**, **hazard** or **interactive**. Tagged shapes get a color-coded grid material and a `csg_blockout_tag` metadata your game can read. "⋯ > Export Legend (SVG)…" writes a legend for design documents.
 
 ### Play it
-**Play** in the toolbar runs the current scene with a first-person test character at the point in the middle of the viewport, facing the way the camera faces. **Play** in the pie menu uses the point under the menu instead, and you can bind a shortcut for "at the cursor" in Editor Settings.
+**Play** in the toolbar runs the current scene with a test character at the point in the middle of the viewport, facing the way the camera faces. **Play** in the pie menu uses the point under the menu instead, and you can bind a shortcut for "at the cursor" in Editor Settings.
+
+Play starts in first person. Press `V` to switch views. In third person, scroll up to bring the camera closer and down to move it farther away. Press `C` to open the camera settings and adjust follow distance, height offset, shoulder offset, and field of view in the live preview. Press `Esc` or click **Resume** to close the panel. Settings last for the current run.
 
 Controls: `WASD` move, `Space` jump, `Shift` sprint, `Ctrl` crouch, `R` back to the start, `Esc` frees the mouse, `F8` stops the game. The character jumps exactly `single_jump_height` and a sprint jump covers `sprint_jump_distance`: the same numbers the ruler and the level check use. Scenes without lights get a default sun and sky. Blockout made with the tools has collision; CSG trees or frozen blockout without it get collision for that run only (the status line says how many), so the character never falls through what you see. Nothing is added to your input map or autoloads.
 

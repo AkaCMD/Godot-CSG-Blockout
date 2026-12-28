@@ -43,6 +43,9 @@ static func launch(spawn: Transform3D, test_mode: bool = false) -> Error:
 	for stale: String in [REPORT_PATH, SCREENSHOT_PATH]:
 		if FileAccess.file_exists(stale):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(stale))
+	var camera_text: Dictionary[String, String] = {}
+	for key: String in CSGBlockoutTestPawn.CAMERA_TEXT:
+		camera_text[key] = CsgBlockoutI18n.t(key)
 	var request: Dictionary = {
 		"scene": root.scene_file_path,
 		"position": [spawn.origin.x, spawn.origin.y, spawn.origin.z],
@@ -50,6 +53,7 @@ static func launch(spawn: Transform3D, test_mode: bool = false) -> Error:
 		"metrics": CsgBlockoutConfig.get_config().get_player_metrics(),
 		"test_mode": test_mode,
 		"hud": CsgBlockoutI18n.t("PLAY_HERE_HUD"),
+		"camera_text": camera_text,
 	}
 	var f: FileAccess = FileAccess.open(REQUEST_PATH, FileAccess.WRITE)
 	if f == null:
