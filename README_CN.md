@@ -19,8 +19,8 @@
   </p>
 
   <p>
-    <strong>在 Godot 里快速搭建可试玩的关卡白盒。</strong><br />
-    支持 Godot 4.6 及以上版本。在 3D 视口画房间、挖门窗，按角色参数检查并试玩，再冻结为网格。需要调整时，解冻即可继续编辑。
+    <strong>做关卡原型，不是做建模。</strong><br />
+    在 Godot 4.6+ 里用原生 CSG 节点搭白盒：在视口里画出房间，对照角色尺寸检查，直接试玩，再冻结成网格，而且随时能变回 CSG。
   </p>
 
   <img src="DocsImages/Hero.webp" alt="从空场景开始：画一个房间，挖一扇门，点试玩，从这扇门走出去" width="800" />
@@ -68,6 +68,10 @@ git clone https://github.com/qwqzhanqwq/Godot-CSG-Blockout.git addons/csg_blocko
 绘制工具默认完成一次后退出。开启侧栏的 **连续使用**，或双击绘制工具按钮，可以连续绘制。按 `Esc` 或右键退出。
 
 完整步骤和界面示例见 [中文教程](TUTORIAL_CN.md)。
+
+### 界面示意图
+
+![Godot 3D 视口中的白盒房间，左侧是绘制工具面板，视口内打开了饼菜单，右侧检查器显示网格材质设置。](DocsImages/EditorOverview.webp)
 
 ## 功能
 
@@ -167,7 +171,9 @@ git clone https://github.com/qwqzhanqwq/Godot-CSG-Blockout.git addons/csg_blocko
 
 ## 致谢与协议
 
-- **原版概念与布局设计**：[LuckyTepot](https://github.com/LuckyTepot)（CSG Toolkit，Copyright (c) 2023）。本项目在其基础上为 Godot 4.6+ 重写。
+本仓库 fork 自 qwqzhanqwq 的 Godot-CSG-Blockout，用于按我自己的关卡设计需求调整和完善功能，感谢 qwqzhanqwq 开发并开源原项目。 [上游仓库](https://github.com/qwqzhanqwq/Godot-CSG-Blockout)
+
+- **原版概念与布局设计**：[LuckyTepot](https://github.com/LuckyTepot)（CSG Toolkit，Copyright (c) 2023）。上游 CSG_Blockout 在其基础上为 Godot 4.6+ 重写。
 - **架构重构、3D 饼菜单、关卡原型工具、可逆烘焙、空间哈希网格、阵列/散布系统、楼梯与标尺、GDScript 2.0 重写**：[qwqzhanqwq](https://github.com/qwqzhanqwq)（Copyright (c) 2026）。
 - **贡献者**：[SuzukaDev](https://github.com/SuzukaDev)（修复饼菜单与飞行导航冲突）。
 

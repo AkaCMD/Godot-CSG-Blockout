@@ -19,8 +19,8 @@
   </p>
 
   <p>
-    <strong>Build playable level prototypes in Godot.</strong><br />
-    Draw rooms and cut openings in the 3D viewport in Godot 4.6 or later. Check and playtest them against your character metrics, then freeze them into meshes. Unfreeze to continue editing.
+    <strong>Level prototyping, not modeling.</strong><br />
+    Block out levels in Godot 4.6+ with native CSG nodes: draw rooms in the viewport, check them against your character, play them, and freeze them into meshes you can always turn back into CSG.
   </p>
 
   <img src="DocsImages/Hero.webp" alt="From an empty scene: draw a room, cut a door, press Play and walk out through that door" width="800" />
@@ -68,6 +68,10 @@ To check the scale, add a **Player Reference** from the left palette to see the 
 Drawing tools exit after one result by default. Enable **Repeat** in the palette or double-click a drawing tool to keep it active. Press `Esc` or right-click to exit.
 
 For the full workflow and screenshots, see the [tutorial](TUTORIAL_EN.md).
+
+### Editor overview
+
+![A blockout room in the Godot 3D editor, with the drawing palette on the left, the pie menu in the viewport and grid material settings in the Inspector.](DocsImages/EditorOverview.webp)
 
 ## Features
 
@@ -167,7 +171,9 @@ Bug reports, feature requests, and pull requests are welcome. Please read [CONTR
 
 ## Credits & License
 
-- **Original Concept & Layout Design**: [LuckyTepot](https://github.com/LuckyTepot) (CSG Toolkit, Copyright (c) 2023). CSG_Blockout began as a rewrite of that plugin for Godot 4.6+.
+I forked qwqzhanqwq’s Godot-CSG-Blockout to adapt and improve the plugin for my own level design workflow. Thanks to qwqzhanqwq for creating and open-sourcing the original project. [Upstream repository](https://github.com/qwqzhanqwq/Godot-CSG-Blockout)
+
+- **Original Concept & Layout Design**: [LuckyTepot](https://github.com/LuckyTepot) (CSG Toolkit, Copyright (c) 2023). The upstream CSG_Blockout began as a rewrite of that plugin for Godot 4.6+.
 - **Architecture Overhaul, 3D Pie Menu, Level Prototyping Tools, Reversible Bake, Spatial Hash Grid, Array/Scatter Systems, Stairs & Ruler, GDScript 2.0 Rewrite**: [qwqzhanqwq](https://github.com/qwqzhanqwq) (Copyright (c) 2026).
 - **Contributors**: [SuzukaDev](https://github.com/SuzukaDev) (pie menu fly-navigation fix).
 
