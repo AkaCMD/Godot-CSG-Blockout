@@ -5,6 +5,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+- **Split Room** in the Blockout outliner turns a room into independently editable walls, a floor and a ceiling if present. Existing doors, windows and cuts stay in place. Undo restores the original room.
+
 ## [3.1.0] - 2026-10-17
 
 Four new shapes for blocking out (wedge, arch, curved wall and spiral stairs), a Play From Here test character that walks up stairs, and rooms that resize as rooms.

@@ -16,6 +16,7 @@ const REFRESH_INTERVAL_MS: int = 250
 var tabs: TabContainer
 var tree: Tree
 var _filter: LineEdit
+var _split_room_button: Button
 var _status: Label
 var _dirty: bool = true
 var _last_refresh_ms: int = 0
@@ -278,7 +279,10 @@ func _on_editor_selection_changed() -> void:
 		_sync_selection_to_tree()
 
 func _sync_selection_to_tree() -> void:
-	if tree == null or tree.get_root() == null:
+	if tree == null:
+		return
+	_sync_split_room_button()
+	if tree.get_root() == null:
 		return
 	_syncing = true
 	tree.deselect_all()
@@ -292,6 +296,20 @@ func _sync_selection_to_tree() -> void:
 	if first != null:
 		tree.scroll_to_item(first)
 	_syncing = false
+
+func _sync_split_room_button() -> void:
+	# A hot-reloaded dock can already have its tree without this button.
+	if not is_instance_valid(_split_room_button):
+		var page: Control = tabs.get_tab_control(0)
+		_split_room_button = page.get_node_or_null("SplitRoom") as Button
+		if _split_room_button == null:
+			_split_room_button = Button.new()
+			_split_room_button.name = "SplitRoom"
+			_split_room_button.text = CsgBlockoutI18n.t("OUTLINER_SPLIT_ROOM")
+			_split_room_button.pressed.connect(_split_selected_room)
+			page.add_child(_split_room_button)
+			page.move_child(_split_room_button, tree.get_index())
+	_split_room_button.visible = _selected_room() != null
 
 func _on_item_collapsed(item: TreeItem) -> void:
 	var n: Node = _node_of(item)
@@ -470,6 +488,20 @@ func _ungroup_selection() -> void:
 		if n is CSGCombiner3D and n != EditorInterface.get_edited_scene_root():
 			ungroup(n as CSGCombiner3D)
 			return
+
+func _selected_room() -> CSGCombiner3D:
+	var selected: Array[Node] = EditorInterface.get_selection().get_selected_nodes()
+	return CsgBlockoutRoom.room_of(selected[0]) if selected.size() == 1 else null
+
+func _split_selected_room() -> void:
+	var room: CSGCombiner3D = _selected_room()
+	if room == null:
+		return
+	if CsgBlockoutRoom.split(room):
+		_collapsed[room.get_instance_id()] = false
+		mark_dirty()
+	else:
+		CsgBlockoutStatus.report(CsgBlockoutI18n.t("OUTLINER_SPLIT_ROOM_UNAVAILABLE"), EditorToaster.SEVERITY_WARNING, true)
 
 ## Moves the combiner's children up to its parent (in place) and removes it.
 static func ungroup(combiner: CSGCombiner3D) -> void:

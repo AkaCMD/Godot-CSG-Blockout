@@ -27,6 +27,19 @@ const STRINGS: Dictionary = {
 		"es": "Desagrupar: sube los hijos un nivel y elimina el combinador", "pt": "Desagrupar: sobe os filhos um nível e remove o combinador",
 		"ru": "Разгруппировать: поднять дочерние узлы на уровень выше и удалить комбинатор",
 	},
+	"OUTLINER_SPLIT_ROOM": {
+		"zh": "拆分房间", "en": "Split Room", "ja": "部屋を分割", "ko": "방 분리",
+		"es": "Dividir habitación", "pt": "Dividir sala", "ru": "Разделить комнату",
+	},
+	"OUTLINER_SPLIT_ROOM_UNAVAILABLE": {
+		"zh": "无法拆分。外壳和内腔需要是当前场景中可编辑、使用相同材质且按原顺序组合的盒子。",
+		"en": "Cannot split. The shell and hollow must be editable boxes in this scene, with matching materials and the original boolean order.",
+		"ja": "分割できません。外殻と内腔は、このシーンで編集できるボックスで、同じマテリアルと元の演算順序が必要です。",
+		"ko": "분리할 수 없습니다. 외벽과 내부 상자는 이 씬에서 편집할 수 있어야 하며, 같은 머티리얼과 기존 불리언 순서를 유지해야 합니다.",
+		"es": "No se puede dividir. La envolvente y el hueco deben ser cajas editables en esta escena, con el mismo material y el orden booleano original.",
+		"pt": "Não é possível dividir. A casca e o vazio devem ser caixas editáveis nesta cena, com o mesmo material e a ordem booleana original.",
+		"ru": "Разделение невозможно. Оболочка и вырез должны быть редактируемыми в этой сцене, иметь одинаковый материал и исходный порядок булевых операций.",
+	},
 	"OUTLINER_RENAME": {
 		"zh": "语义重命名：选中节点（未选中时为整个场景）改为 Wall_Corridor_01 这样的名字", "en": "Semantic rename: name the selection (or the whole scene) like Wall_Corridor_01",
 		"ja": "意味的リネーム：選択（未選択ならシーン全体）を Wall_Corridor_01 のように命名", "ko": "의미 기반 이름 변경: 선택(없으면 씬 전체)을 Wall_Corridor_01 형식으로",

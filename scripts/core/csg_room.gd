@@ -40,6 +40,90 @@ static func shell_of(room: Node) -> CSGBox3D:
 static func hollow_of(room: Node) -> CSGBox3D:
 	return room.get_node_or_null(HOLLOW) as CSGBox3D
 
+## Replaces the initial Shell - Hollow expression, leaving later room operations
+## (including doors, windows and cuts) in their original order.
+static func split(room: CSGCombiner3D) -> bool:
+	var root: Node = CsgBlockoutSceneOps.edited_root()
+	if root == null or room_of(room) == null:
+		return false
+	var shell: CSGBox3D = shell_of(room)
+	var hollow: CSGBox3D = hollow_of(room)
+	if (room != root and room.owner != root) or shell.owner != root or hollow.owner != root:
+		return false
+	if shell.get_child_count(true) > 0 or hollow.get_child_count(true) > 0:
+		return false
+	if not shell.visible or not hollow.visible or shell.top_level or hollow.top_level:
+		return false
+	if shell.operation != CSGShape3D.OPERATION_UNION or shell.flip_faces or hollow.flip_faces or shell.material != hollow.material:
+		return false
+	# CSG is evaluated in child order. Replacing only these two operands is safe
+	# when they form the initial solid, with no other CSG operand between them.
+	for child: Node in room.get_children():
+		if child is not CSGShape3D or child == shell:
+			continue
+		if child == hollow and shell.get_index() < hollow.get_index():
+			break
+		return false
+	var parts: Array[CSGBox3D] = _split_boxes(shell, hollow)
+	if parts.is_empty():
+		return false
+	var index: int = shell.get_index()
+	var action: CsgBlockoutSceneOps.Action = CsgBlockoutSceneOps.Action.new(CsgBlockoutI18n.t("OUTLINER_SPLIT_ROOM"))
+	# Remove in descending index order so undo restores both original indices.
+	action.remove_node(hollow).remove_node(shell)
+	for part: CSGBox3D in parts:
+		part.name = CsgBlockoutSceneOps.unique_child_name(room, String(part.name))
+		action.add_node(room, part, index)
+		index += 1
+	action.select([room]).commit()
+	return true
+
+static func _split_boxes(shell: CSGBox3D, hollow: CSGBox3D) -> Array[CSGBox3D]:
+	var parts: Array[CSGBox3D] = []
+	if is_zero_approx(shell.transform.basis.determinant()):
+		return parts
+	var relative: Transform3D = shell.transform.affine_inverse() * hollow.transform
+	# An AABB represents the cutter exactly only when its axes match the shell.
+	for axis: int in 3:
+		var direction: Vector3 = relative.basis[axis].normalized().abs()
+		var aligned: Vector3 = Vector3.ZERO
+		aligned[direction.max_axis_index()] = 1.0
+		if not direction.is_equal_approx(aligned):
+			return parts
+	var remaining: AABB = AABB(-shell.size * 0.5, shell.size)
+	var cavity: AABB = remaining.intersection(relative * AABB(-hollow.size * 0.5, hollow.size))
+	if not cavity.has_volume():
+		return parts
+	# Take full-width floor and ceiling first, then give each corner to just
+	# one wall. The remaining box after all six slices is the cavity.
+	for axis: int in [Vector3.AXIS_Y, Vector3.AXIS_X, Vector3.AXIS_Z]:
+		var lower: Vector3 = remaining.position
+		var upper: Vector3 = remaining.end
+		var end: Vector3 = upper
+		end[axis] = cavity.position[axis]
+		var start: Vector3 = lower
+		start[axis] = cavity.end[axis]
+		var names: Array[String] = ["WallLeft", "WallRight"]
+		if axis == Vector3.AXIS_Y:
+			names = ["Floor", "Ceiling"]
+		elif axis == Vector3.AXIS_Z:
+			names = ["WallFront", "WallBack"]
+		var slices: Array[AABB] = [AABB(lower, end - lower), AABB(start, upper - start)]
+		for i: int in slices.size():
+			var slice: AABB = slices[i]
+			if not slice.has_volume():
+				continue
+			var part: CSGBox3D = CSGBox3D.new()
+			part.name = names[i]
+			part.size = slice.size
+			part.transform = shell.transform.translated_local(slice.get_center())
+			part.material = shell.material
+			parts.append(part)
+		lower[axis] = cavity.position[axis]
+		upper[axis] = cavity.end[axis]
+		remaining = AABB(lower, upper - lower)
+	return parts
+
 ## Index of the axis of `b` that runs along `dir` (either way), or -1.
 static func _matching_axis(b: Basis, dir: Vector3) -> int:
 	var d: Vector3 = dir.normalized()
