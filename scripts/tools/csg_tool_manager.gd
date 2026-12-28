@@ -14,12 +14,6 @@ const STOP: int = EditorPlugin.AFTER_GUI_INPUT_STOP
 const RMB_CLICK_SLOP: float = 4.0
 const BASE_FONT_SIZE: int = 13
 const BASE_PADDING: float = 6.0
-const CHIP_BG: Color = Color(0.1, 0.11, 0.14, 0.96)
-const TEXT: Color = Color(0.93, 0.94, 0.97)
-const TEXT_DIM: Color = Color(0.68, 0.7, 0.76)
-const OK_COLOR: Color = Color(0.45, 0.85, 0.55)
-const WARN_COLOR: Color = Color(1.0, 0.72, 0.3)
-const ACTION_COLOR: Color = Color(0.45, 0.7, 1.0)
 
 static var current: CsgBlockoutToolManager
 
@@ -279,7 +273,8 @@ func _draw_chip(overlay: Control, chip: Dictionary, y: float, spots: Array[Dicti
 	var title_size: int = int(round(15 * s))
 	var step_size: int = int(round(14 * s))
 	var key_size: int = int(round(12 * s))
-	var accent: Color = chip.get("accent", ACTION_COLOR)
+	var palette := CsgBlockoutUiTheme.new(overlay)
+	var accent: Color = chip.get("accent", palette.accent)
 	var title: String = chip.get("title", "")
 	var step: String = chip.get("step", "")
 	var warn: bool = bool(chip.get("warn", false))
@@ -303,22 +298,23 @@ func _draw_chip(overlay: Control, chip: Dictionary, y: float, spots: Array[Dicti
 		width += w + gap
 	var x0: float = roundf((overlay.size.x - width) * 0.5)
 	var rect: Rect2 = Rect2(x0, y, width, height)
-	overlay.draw_style_box(_box(CHIP_BG, 8.0 * s, 6.0 * s), rect)
+	overlay.draw_style_box(CsgBlockoutUiTheme.panel(palette.surface, palette.border, s), rect)
 	overlay.draw_rect(Rect2(rect.position + Vector2(0.0, 6.0 * s), Vector2(4.0 * s, height - 12.0 * s)), accent)
 	var baseline: float = y + (height + bold.get_ascent(title_size) - bold.get_descent(title_size)) * 0.5
 	var x: float = x0 + pad_x + 4.0 * s
-	overlay.draw_string(bold, Vector2(x, baseline), title, HORIZONTAL_ALIGNMENT_LEFT, -1, title_size, accent.lerp(Color.WHITE, 0.35))
+	overlay.draw_string(bold, Vector2(x, baseline), title, HORIZONTAL_ALIGNMENT_LEFT, -1, title_size, palette.text)
 	x += title_w + gap
-	overlay.draw_string(font, Vector2(x, baseline), step, HORIZONTAL_ALIGNMENT_LEFT, -1, step_size, WARN_COLOR if warn else TEXT)
+	var step_color: Color = CsgBlockoutUiTheme.readable_on(palette.warning, palette.surface, palette.text) if warn else palette.text
+	overlay.draw_string(font, Vector2(x, baseline), step, HORIZONTAL_ALIGNMENT_LEFT, -1, step_size, step_color)
 	x += step_w + gap
 	for i: int in tags.size():
 		var tag: Dictionary = tags[i]
-		var tag_rect: Rect2 = _draw_tag(overlay, font, bold, tag, Vector2(x, y + height * 0.5), key_size, s, accent)
+		var tag_rect: Rect2 = _draw_tag(overlay, font, bold, tag, Vector2(x, y + height * 0.5), key_size, s, palette)
 		if tag.get("toggle") is Callable and (tag["toggle"] as Callable).is_valid():
 			spots.append({"rect": tag_rect.grow(3.0 * s), "call": tag["toggle"]})
 		x += tag_ws[i] + gap
-	var esc_rect: Rect2 = _draw_keycap(overlay, bold, "Esc", Vector2(x, y + height * 0.5), key_size, s, Color(0.93, 0.94, 0.97), Color(0.08, 0.09, 0.11))
-	overlay.draw_string(font, Vector2(esc_rect.end.x + 5.0 * s, baseline), exit_label, HORIZONTAL_ALIGNMENT_LEFT, -1, key_size, TEXT_DIM)
+	var esc_rect: Rect2 = _draw_keycap(overlay, bold, "Esc", Vector2(x, y + height * 0.5), key_size, s, palette, false)
+	overlay.draw_string(font, Vector2(esc_rect.end.x + 5.0 * s, baseline), exit_label, HORIZONTAL_ALIGNMENT_LEFT, -1, key_size, palette.muted)
 	spots.append({"rect": Rect2(esc_rect.position, Vector2(esc_w, esc_rect.size.y)).grow(4.0 * s), "call": func() -> void:
 		if active != null:
 			active.cancel()})
@@ -327,9 +323,10 @@ func _draw_chip(overlay: Control, chip: Dictionary, y: float, spots: Array[Dicti
 func _draw_status(overlay: Control, y: float, spots: Array[Dictionary]) -> Rect2:
 	var s: float = EditorInterface.get_editor_scale()
 	var font: Font = overlay.get_theme_font(&"font", &"Label")
+	var palette := CsgBlockoutUiTheme.new(overlay)
 	var size: int = int(round(14 * s))
 	var icon: String = "⚠" if CsgBlockoutStatus.warning else "✓"
-	var icon_color: Color = WARN_COLOR if CsgBlockoutStatus.warning else OK_COLOR
+	var icon_color: Color = palette.warning if CsgBlockoutStatus.warning else palette.success
 	var text: String = CsgBlockoutStatus.text
 	var action_text: String = CsgBlockoutStatus.action_label
 	var pad_x: float = 12.0 * s
@@ -343,15 +340,15 @@ func _draw_status(overlay: Control, y: float, spots: Array[Dictionary]) -> Rect2
 	var height: float = font.get_height(size) + pad_y * 2.0
 	var width: float = pad_x + icon_w + 8.0 * s + text_w + action_w + pad_x
 	var rect: Rect2 = Rect2(roundf((overlay.size.x - width) * 0.5), y, width, height)
-	overlay.draw_style_box(_box(CHIP_BG, 8.0 * s, 4.0 * s), rect)
+	overlay.draw_style_box(CsgBlockoutUiTheme.panel(palette.surface, palette.border, s), rect)
 	var baseline: float = y + (height + font.get_ascent(size) - font.get_descent(size)) * 0.5
 	var x: float = rect.position.x + pad_x
-	overlay.draw_string(font, Vector2(x, baseline), icon, HORIZONTAL_ALIGNMENT_LEFT, -1, size, icon_color)
+	overlay.draw_string(font, Vector2(x, baseline), icon, HORIZONTAL_ALIGNMENT_LEFT, -1, size, CsgBlockoutUiTheme.readable_on(icon_color, palette.surface, palette.text))
 	x += icon_w + 8.0 * s
-	overlay.draw_string(font, Vector2(x, baseline), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, TEXT)
+	overlay.draw_string(font, Vector2(x, baseline), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, palette.text)
 	x += text_w + 14.0 * s
 	if not action_text.is_empty():
-		overlay.draw_string(font, Vector2(x, baseline), action_text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, ACTION_COLOR)
+		overlay.draw_string(font, Vector2(x, baseline), action_text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, CsgBlockoutUiTheme.readable_on(palette.accent, palette.surface, palette.text))
 		spots.append({"rect": Rect2(x - 6.0 * s, y, action_w + 6.0 * s, height), "call": CsgBlockoutStatus.trigger})
 	return rect
 
@@ -390,53 +387,43 @@ func _tag_width(font: Font, bold: Font, tag: Dictionary, size: int, s: float) ->
 	return w
 
 ## A key cap followed by its label; "on" tags are tinted with the accent.
-func _draw_tag(overlay: Control, font: Font, bold: Font, tag: Dictionary, left_mid: Vector2, size: int, s: float, accent: Color) -> Rect2:
+func _draw_tag(overlay: Control, font: Font, bold: Font, tag: Dictionary, left_mid: Vector2, size: int, s: float, palette: CsgBlockoutUiTheme) -> Rect2:
 	var on: bool = bool(tag.get("on", false))
 	var key: String = String(tag.get("key", ""))
 	var label: String = String(tag.get("label", ""))
 	var x: float = left_mid.x
 	var rect: Rect2 = Rect2(left_mid, Vector2.ZERO)
 	if not key.is_empty():
-		var bg: Color = accent.darkened(0.15) if on else Color(1, 1, 1, 0.14)
-		rect = _draw_keycap(overlay, bold, key, left_mid, size, s, bg, TEXT)
+		rect = _draw_keycap(overlay, bold, key, left_mid, size, s, palette, on)
 		x = rect.end.x + 5.0 * s
 	var baseline: float = left_mid.y + (font.get_ascent(size) - font.get_descent(size)) * 0.5
-	overlay.draw_string(font, Vector2(x, baseline), label, HORIZONTAL_ALIGNMENT_LEFT, -1, size, accent.lerp(Color.WHITE, 0.45) if on else TEXT_DIM)
+	var fg: Color = CsgBlockoutUiTheme.readable_on(palette.accent, palette.surface, palette.text) if on else palette.muted
+	overlay.draw_string(font, Vector2(x, baseline), label, HORIZONTAL_ALIGNMENT_LEFT, -1, size, fg)
 	var label_w: float = font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
 	return Rect2(Vector2(left_mid.x, left_mid.y - font.get_height(size) * 0.5), Vector2(x + label_w - left_mid.x, font.get_height(size)))
 
 func _keycap_width(bold: Font, key: String, size: int, s: float) -> float:
 	return bold.get_string_size(key, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x + 12.0 * s
 
-func _draw_keycap(overlay: Control, bold: Font, key: String, left_mid: Vector2, size: int, s: float, bg: Color, fg: Color) -> Rect2:
+func _draw_keycap(overlay: Control, bold: Font, key: String, left_mid: Vector2, size: int, s: float, palette: CsgBlockoutUiTheme, on: bool) -> Rect2:
 	var w: float = _keycap_width(bold, key, size, s)
 	var h: float = bold.get_height(size) + 4.0 * s
 	var rect: Rect2 = Rect2(left_mid.x, left_mid.y - h * 0.5, w, h)
-	overlay.draw_style_box(_box(bg, 4.0 * s, 0.0, Color(1, 1, 1, 0.22)), rect)
+	var bg: Color = Color(palette.accent, 1.0) if on else palette.surface.lerp(palette.text, 0.1)
+	var fg: Color = CsgBlockoutUiTheme.readable_on(palette.text, bg)
+	overlay.draw_style_box(CsgBlockoutUiTheme.panel(bg, palette.border, s, 4.0, 0.0), rect)
 	var baseline: float = left_mid.y + (bold.get_ascent(size) - bold.get_descent(size)) * 0.5
 	overlay.draw_string(bold, Vector2(left_mid.x + 6.0 * s, baseline), key, HORIZONTAL_ALIGNMENT_LEFT, -1, size, fg)
 	return rect
 
-static func _box(bg: Color, radius: float, shadow: float = 0.0, border: Color = Color(0, 0, 0, 0)) -> StyleBoxFlat:
-	var box: StyleBoxFlat = StyleBoxFlat.new()
-	box.bg_color = bg
-	box.set_corner_radius_all(int(round(radius)))
-	box.anti_aliasing = true
-	if shadow > 0.0:
-		box.shadow_color = Color(0, 0, 0, 0.35)
-		box.shadow_size = int(round(shadow))
-	if border.a > 0.0:
-		box.border_color = border
-		box.set_border_width_all(1)
-	return box
-
-## Text with a dark rounded backdrop; `pos` is the left end of the baseline.
+## Text with a themed backdrop; `pos` is the left end of the baseline.
 static func draw_label(overlay: Control, font: Font, font_size: int, pos: Vector2, text: String, accent: bool = false) -> Rect2:
 	var scale: float = EditorInterface.get_editor_scale()
 	var pad: Vector2 = Vector2(6.0, 3.0) * scale
 	var size: Vector2 = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
 	var rect: Rect2 = Rect2(pos + Vector2(-pad.x, -font.get_ascent(font_size) - pad.y), size + pad * 2.0)
-	var bg: Color = Color(0.08, 0.1, 0.14, 0.82) if not accent else Color(0.12, 0.2, 0.34, 0.9)
-	overlay.draw_rect(rect, bg, true)
-	overlay.draw_string(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(0.95, 0.96, 1.0))
+	var palette := CsgBlockoutUiTheme.new(overlay)
+	var bg: Color = palette.surface.lerp(palette.accent, 0.15) if accent else palette.surface
+	overlay.draw_style_box(CsgBlockoutUiTheme.panel(bg, palette.border, scale, 4.0, 0.0), rect)
+	overlay.draw_string(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, CsgBlockoutUiTheme.readable_on(palette.text, bg))
 	return rect

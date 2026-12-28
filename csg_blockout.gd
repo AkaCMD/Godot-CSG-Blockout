@@ -44,19 +44,19 @@ func _get_shape_menu() -> Array[Dictionary]:
 		["ARCH", "CSGArch3D", "arch.svg"], ["CURVED_WALL", "CSGCurvedWall3D", "curved_wall.svg"],
 		["TORUS", "CSGTorus3D", "torus.svg"], ["POLYGON", "CSGPolygon3D", "polygon.svg"],
 		["MESH", "CSGMesh3D", "mesh.svg"]]:
-		shapes.append({"label": CsgBlockoutI18n.t(entry[0]), "type": "create_csg", "csg_type": entry[1], "icon": _icon(entry[2])})
+		shapes.append({"label": CsgBlockoutI18n.t(entry[0]), "type": "create_csg", "csg_type": entry[1], "icon": _icon(entry[2]), "tint_icon": false})
 	return shapes
 
 ## Top level, clockwise from the top: the tools, Play, then the two submenus.
 func _get_pie_menu_items() -> Array[Dictionary]:
 	return [
-		{"label": CsgBlockoutI18n.t("TOOL_BOX"), "type": "action", "action_id": &"draw_box", "icon": _icon("box.svg")},
+		{"label": CsgBlockoutI18n.t("TOOL_BOX"), "type": "action", "action_id": &"draw_box", "icon": _icon("draw_box.svg")},
 		{"label": CsgBlockoutI18n.t("TOOL_ROOM"), "type": "action", "action_id": &"draw_room", "icon": _icon("room.svg")},
 		{"label": CsgBlockoutI18n.t("TOOL_CUT"), "type": "action", "action_id": &"draw_cut", "icon": _icon("cut.svg")},
 		{"label": CsgBlockoutI18n.t("DOOR"), "type": "action", "action_id": &"opening_door", "icon": _icon("door.svg")},
 		{"label": CsgBlockoutI18n.t("WINDOW"), "type": "action", "action_id": &"opening_window", "icon": _icon("window.svg")},
 		{"label": CsgBlockoutI18n.t("PIE_PLAY"), "type": "action", "action_id": &"play_here_cursor", "icon": _icon("play_here.svg")},
-		{"label": CsgBlockoutI18n.t("PIE_SHAPES"), "type": "submenu", "icon": _icon("cyliner.svg"), "children": _get_shape_menu()},
+		{"label": CsgBlockoutI18n.t("PIE_SHAPES"), "type": "submenu", "icon": _icon("cyliner.svg"), "tint_icon": false, "children": _get_shape_menu()},
 		{"label": CsgBlockoutI18n.t("MORE_MENU"), "type": "submenu", "children": _get_more_menu()},
 	]
 

@@ -23,7 +23,7 @@ const BASE_MARGIN: float = 6.0
 
 ## [action id, label key, tooltip key, icon]
 const TOOLS: Array = [
-	[&"draw_box", "TOOL_BOX", "DRAW_BOX_TOOLTIP", "box.svg"],
+	[&"draw_box", "TOOL_BOX", "DRAW_BOX_TOOLTIP", "draw_box.svg"],
 	[&"draw_room", "TOOL_ROOM", "DRAW_ROOM_TOOLTIP", "room.svg"],
 	[&"draw_cut", "TOOL_CUT", "DRAW_CUT_TOOLTIP", "cut.svg"],
 	[&"opening_door", "DOOR", "OPENING_DOOR_TOOLTIP", "door.svg"],
@@ -84,6 +84,8 @@ func _enter_tree() -> void:
 		ur.history_changed.connect(_queue_sync)
 	if get_child_count() == 0:
 		_build()
+	if not theme_changed.is_connected(_refresh_styles):
+		theme_changed.connect(_refresh_styles, CONNECT_DEFERRED)
 	_queue_sync()
 
 func _exit_tree() -> void:
@@ -141,6 +143,7 @@ func _build() -> void:
 	for spec: Array in OPERATIONS:
 		var action_id: StringName = spec[2]
 		var btn: Button = _cell(spec[0], _icon(spec[4]), s, func() -> void: action_requested.emit(action_id))
+		CsgBlockoutUiTheme.tint_command_icon(btn)
 		btn.toggle_mode = true
 		btn.set_meta("operation", spec[1])
 		btn.set_meta("tooltip_key", spec[3])
@@ -164,12 +167,14 @@ func _build() -> void:
 	_picker.set_meta("i18n_tooltip_key", "MATERIAL_CUSTOM")
 	materials.add_child(_picker)
 	_apply = _cell("ApplyToSelected", _icon("apply_material.svg"), s, _apply_to_selected)
+	CsgBlockoutUiTheme.tint_command_icon(_apply)
 	materials.add_child(_apply)
 	column.add_child(HSeparator.new())
 
 	var helpers: GridContainer = _grid("HelperGrid", s)
 	column.add_child(helpers)
-	var ruler: Button = _cell("Ruler", _icon("ruler.svg"), s, func() -> void: action_requested.emit(&"add_ruler"))
+	var ruler: Button = _cell("Ruler", _icon("add_ruler.svg"), s, func() -> void: action_requested.emit(&"add_ruler"))
+	CsgBlockoutUiTheme.tint_command_icon(ruler)
 	ruler.set_meta("i18n_tooltip_key", "ADD_RULER_TOOLTIP")
 	helpers.add_child(ruler)
 	var player_ref: Button = _cell("Action_add_player_ref", CSGTopBlockoutBar.editor_icon(&"CharacterBody3D"), s, func() -> void: action_requested.emit(&"add_player_ref"))
@@ -180,14 +185,18 @@ func _build() -> void:
 	_translate()
 	_sync_materials()
 
+func _refresh_styles() -> void:
+	if is_inside_tree():
+		_apply_styles(_scale())
+
 ## Clear at rest, a light tint on hover, the editor accent while on (a tool in use,
 ## the selection's operation, the current material). Narrow side padding: the tool
 ## names need the whole width in some languages.
 func _apply_styles(s: float) -> void:
-	var accent: Color = get_theme_color(&"accent_color", &"Editor") if has_theme_color(&"accent_color", &"Editor") else Color(0.44, 0.73, 0.98)
-	var font: Color = get_theme_color(&"font_color", &"Label") if has_theme_color(&"font_color", &"Label") else Color(0.88, 0.88, 0.88)
+	var palette := CsgBlockoutUiTheme.new(self)
+	var accent: Color = palette.accent
 	var normal: StyleBoxEmpty = StyleBoxEmpty.new()
-	var hover: StyleBoxFlat = _box(Color(font, 0.08), Color(0, 0, 0, 0), s)
+	var hover: StyleBoxFlat = _box(Color(palette.text, 0.08), Color.TRANSPARENT, s)
 	var pressed: StyleBoxFlat = _box(Color(accent, 0.22), Color(accent, 0.9), s)
 	var hover_pressed: StyleBoxFlat = _box(Color(accent, 0.3), Color(accent, 1.0), s)
 	for box: StyleBox in [normal, hover, pressed, hover_pressed]:
@@ -223,6 +232,7 @@ func _tool_button(spec: Array, s: float) -> Button:
 	# Keep keyboard focus in the viewport, so Esc and the tool keys keep working.
 	btn.focus_mode = Control.FOCUS_NONE
 	btn.icon = _icon(spec[3])
+	CsgBlockoutUiTheme.tint_command_icon(btn)
 	btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	btn.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 	btn.alignment = HORIZONTAL_ALIGNMENT_CENTER

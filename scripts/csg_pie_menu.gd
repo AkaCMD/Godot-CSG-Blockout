@@ -20,11 +20,6 @@ const BASE_PAD: Vector2 = Vector2(11.0, 6.0)
 const BASE_GAP: float = 8.0
 const START_ANGLE: float = -PI / 2.0
 
-# Fallbacks when the editor theme doesn't provide a color.
-const PILL_BG: Color = Color(0.13, 0.15, 0.18)
-const PILL_ACCENT: Color = Color(0.44, 0.73, 0.98)
-const TEXT: Color = Color(0.88, 0.88, 0.88)
-
 var editor_scale: float = 1.0
 var items: Array = [] # Array[Dictionary]
 var menu_stack: Array = [] # Array[Array]
@@ -55,6 +50,7 @@ func set_pointer_global(pos: Vector2) -> void:
 func _ready() -> void:
 	set_process(true)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	theme_changed.connect(queue_redraw)
 
 func apply_editor_scale(scale: float) -> void:
 	editor_scale = maxf(scale, 0.1)
@@ -178,9 +174,6 @@ func _process(delta: float) -> void:
 	if needs_redraw:
 		queue_redraw()
 
-func _theme_color(color_name: StringName, theme_type: StringName, fallback: Color) -> Color:
-	return get_theme_color(color_name, theme_type) if has_theme_color(color_name, theme_type) else fallback
-
 func _draw() -> void:
 	if items.is_empty() or _pills.size() != items.size():
 		return
@@ -190,19 +183,17 @@ func _draw() -> void:
 	var s: float = editor_scale
 	var font: Font = _font()
 	var alpha: float = clampf(t, 0.0, 1.0)
-	var base: Color = _theme_color(&"base_color", &"Editor", PILL_BG)
-	var accent: Color = _theme_color(&"accent_color", &"Editor", PILL_ACCENT)
-	var text: Color = _theme_color(&"font_color", &"Label", TEXT)
+	var palette := CsgBlockoutUiTheme.new(self)
 	# Center: deadzone disc with a pointer toward the hovered item.
-	draw_circle(Vector2.ZERO, inner_radius, Color(base, 0.9 * alpha))
-	draw_arc(Vector2.ZERO, inner_radius, 0.0, TAU, 40, Color(text, 0.25 * alpha), 1.5 * s, true)
+	draw_circle(Vector2.ZERO, inner_radius, Color(palette.surface, alpha))
+	draw_arc(Vector2.ZERO, inner_radius, 0.0, TAU, 40, Color(palette.border, alpha), 1.5 * s, true)
 	if active_item_index >= 0:
 		var a: float = START_ANGLE + TAU * float(active_item_index) / float(items.size())
-		draw_arc(Vector2.ZERO, inner_radius, a - 0.5, a + 0.5, 16, Color(accent, alpha), 3.0 * s, true)
+		draw_arc(Vector2.ZERO, inner_radius, a - 0.5, a + 0.5, 16, Color(palette.accent, alpha), 3.0 * s, true)
 	elif not menu_stack.is_empty():
 		var back: String = "‹"
 		var bs: Vector2 = font.get_string_size(back, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
-		draw_string(font, Vector2(-bs.x * 0.5, font.get_ascent(font_size) * 0.5), back, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(text, alpha))
+		draw_string(font, Vector2(-bs.x * 0.5, font.get_ascent(font_size) * 0.5), back, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(palette.text, alpha))
 	for i: int in items.size():
 		var item: Dictionary = items[i]
 		var rect: Rect2 = _pills[i]
@@ -210,32 +201,20 @@ func _draw() -> void:
 		rect.position *= minf(t, 1.0) * 0.25 + 0.75
 		var hover: float = item_hover_progress[i]
 		var disabled: bool = bool(item.get("disabled", false))
-		var bg: Color = base.lerp(accent, 0.4 * hover * (0.3 if disabled else 1.0))
-		bg.a = 0.96 * alpha
-		var border: Color = Color(text, 0.15 * alpha)
-		if not disabled:
-			border = border.lerp(Color(accent, alpha), hover)
-		draw_style_box(_style(bg, border, s), rect)
+		var bg: Color = palette.surface.lerp(palette.accent, 0.18 * hover * (0.3 if disabled else 1.0))
+		var border: Color = palette.border if disabled else palette.border.lerp(palette.accent, hover)
+		draw_style_box(CsgBlockoutUiTheme.panel(Color(bg, alpha), Color(border, alpha), s), rect)
 		var x: float = rect.position.x + BASE_PAD.x * s
 		var icon: Variant = item.get("icon")
-		var fg: Color = Color(text, alpha * (0.4 if disabled else 1.0))
+		var fg: Color = palette.text.lerp(bg, 0.45) if disabled else CsgBlockoutUiTheme.readable_on(palette.text, bg)
+		fg.a = alpha
 		if icon is Texture2D:
 			var size: float = BASE_ICON_SIZE * s
-			draw_texture_rect(icon, Rect2(Vector2(x, rect.get_center().y - size * 0.5), Vector2(size, size)), false, Color(1, 1, 1, fg.a))
+			var tint: Color = fg if item.get("tint_icon", true) else Color(Color.WHITE, alpha * (0.55 if disabled else 1.0))
+			draw_texture_rect(icon, Rect2(Vector2(x, rect.get_center().y - size * 0.5), Vector2(size, size)), false, tint)
 			x += size + 6.0 * s
 		var baseline: float = rect.get_center().y + (font.get_ascent(font_size) - font.get_descent(font_size)) * 0.5
 		draw_string(font, Vector2(x, baseline), _label(item), HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, fg)
-
-static func _style(bg: Color, border: Color, s: float) -> StyleBoxFlat:
-	var box: StyleBoxFlat = StyleBoxFlat.new()
-	box.bg_color = bg
-	box.set_corner_radius_all(int(round(7.0 * s)))
-	box.border_color = border
-	box.set_border_width_all(maxi(1, int(round(1.5 * s))))
-	box.anti_aliasing = true
-	box.shadow_color = Color(0, 0, 0, 0.3 * bg.a)
-	box.shadow_size = int(round(3.0 * s))
-	return box
 
 func execute_active_item(trigger_close_on_empty: bool = false) -> void:
 	if is_in_deadzone:

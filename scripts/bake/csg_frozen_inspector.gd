@@ -74,6 +74,7 @@ static func _build_panel(frozen: MeshInstance3D) -> Control:
 	rebake.name = "Rebake"
 	rebake.text = CsgBlockoutI18n.t("REBAKE")
 	rebake.icon = load("res://addons/csg_blockout/res/icons/freeze.svg") as Texture2D
+	CsgBlockoutUiTheme.tint_command_icon(rebake)
 	rebake.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rebake.pressed.connect(func() -> void:
 		var chosen: Dictionary = {
@@ -90,6 +91,7 @@ static func _build_panel(frozen: MeshInstance3D) -> Control:
 	unfreeze.name = "Unfreeze"
 	unfreeze.text = CsgBlockoutI18n.t("UNFREEZE")
 	unfreeze.icon = load("res://addons/csg_blockout/res/icons/unfreeze.svg") as Texture2D
+	CsgBlockoutUiTheme.tint_command_icon(unfreeze)
 	unfreeze.pressed.connect(func() -> void: CsgBlockoutGltfRoundTrip.unfreeze_with_confirm([frozen]))
 	compact(unfreeze)
 	unfreeze.size_flags_horizontal = Control.SIZE_EXPAND_FILL

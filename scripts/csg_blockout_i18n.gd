@@ -641,6 +641,8 @@ static func translate_node(node: Node) -> void:
 				
 		if node.has_meta("i18n_tooltip_key"):
 			node.tooltip_text = t(node.get_meta("i18n_tooltip_key"))
+		if node.has_meta("i18n_accessible_name_key"):
+			node.accessibility_name = t(node.get_meta("i18n_accessible_name_key"))
 			
 	if node is Button or node is Label:
 		if "text" in node and typeof(node.get("text")) == TYPE_STRING and node.get("text") != "":

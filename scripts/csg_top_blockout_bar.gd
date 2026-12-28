@@ -85,20 +85,26 @@ func _build() -> void:
 	# Dimension labels are toggled from the "⋯" menu (view toggles there keep the bar
 	# narrow enough to share a row with Godot's own per-selection menus).
 	CsgBlockoutMeasureOverlay.load_state()
-	_add_action_button(&"validate", editor_icon(&"StatusWarning"), "VALIDATE", "VALIDATE_TOOLTIP")
-	_add_action_button(&"play_here", _plugin_icon("play_here.svg"), "PIE_PLAY", "PLAY_HERE_TOOLTIP")
+	var validate_button: Button = _add_action_button(&"validate", _plugin_icon("validate.svg"), "", "VALIDATE_TOOLTIP")
+	validate_button.set_meta("i18n_accessible_name_key", "VALIDATE")
+	CsgBlockoutUiTheme.tint_command_icon(validate_button)
+	var play_button: Button = _add_action_button(&"play_here", _plugin_icon("play_here.svg"), "PIE_PLAY", "PLAY_HERE_TOOLTIP")
+	CsgBlockoutUiTheme.tint_command_icon(play_button)
 	# One button whose icon follows the selection (freeze CSG / unfreeze frozen): its
 	# width never changes, so the toolbar doesn't re-wrap.
 	_freeze_button = _add_action_button(&"freeze_toggle", _freeze_icon(), "", "FREEZE_TOOLTIP")
+	CsgBlockoutUiTheme.tint_command_icon(_freeze_button)
 
 	_more_button = MenuButton.new()
 	_more_button.name = "MoreActions"
 	_more_button.flat = true
-	_more_button.text = "⋯"
+	_more_button.icon = _plugin_icon("more_actions.svg")
 	_more_button.set_meta("i18n_tooltip_key", "MORE_ACTIONS_TOOLTIP")
+	_more_button.set_meta("i18n_accessible_name_key", "MORE_ACTIONS_TOOLTIP")
 	_more_button.get_popup().id_pressed.connect(_on_more_id_pressed)
 	_more_button.about_to_popup.connect(_update_more_menu_state)
 	add_child(_more_button)
+	CsgBlockoutUiTheme.tint_command_icon(_more_button)
 	_rebuild_more_menu()
 
 ## Plain (non-toggle) button that asks the plugin to run action `action_id`.

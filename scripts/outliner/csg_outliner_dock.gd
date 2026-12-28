@@ -69,7 +69,6 @@ func _ready() -> void:
 	page.add_child(tree)
 
 	_status = Label.new()
-	_status.add_theme_color_override(&"font_color", Color(0.7, 0.72, 0.78))
 	page.add_child(_status)
 
 	_build_checks_page()
@@ -167,6 +166,8 @@ func _add_item(n: Node, parent_item: TreeItem, counts: Dictionary) -> void:
 	item.set_text(Col.NAME, String(n.name))
 	item.set_metadata(Col.NAME, n.get_instance_id())
 	item.set_icon(Col.NAME, _node_icon(n))
+	if CsgBlockoutFreeze.is_frozen(n):
+		item.set_icon_modulate(Col.NAME, tree.get_theme_color(&"font_color"))
 	if n is CSGMesh3D and (n as CSGMesh3D).mesh != null:
 		var check: Dictionary = CsgBlockoutManifoldCheck.analyze_cached((n as CSGMesh3D).mesh)
 		if not bool(check["ok"]) and not bool(check["skipped"]):
