@@ -17,7 +17,11 @@ const COLORS: Dictionary = {
 	"blocked": Color(1.0, 0.25, 0.2, 0.6),
 }
 
+enum ScanState { NOT_RUN, CLEARED, SCENE_CHANGED, NO_SCENE, NO_GEOMETRY, UNAVAILABLE, CLEAN, ISSUES }
+
+static var scan_state: ScanState = ScanState.NOT_RUN
 static var issues: Array[Dictionary] = []
+static var _report_serial: int = -1
 static var _instance: RID
 static var _mesh: ArrayMesh
 static var _material: StandardMaterial3D
@@ -52,11 +56,10 @@ static func gather(scene_root: Node) -> Array[Dictionary]:
 ## `issues` holds one entry per (node, kind) with the worst value and a count;
 ## `marks` holds the highlighted patches (slope triangles, failing sample cells).
 static func run() -> Array[Dictionary]:
-	issues.clear()
-	marks.clear()
+	clear()
 	var scene_root: Node = EditorInterface.get_edited_scene_root()
 	if scene_root == null:
-		show_results()
+		scan_state = ScanState.NO_SCENE
 		return issues
 	var m: Dictionary = CsgBlockoutConfig.get_config().get_player_metrics()
 	var max_slope: float = m["max_slope_angle"]
@@ -72,10 +75,14 @@ static func run() -> Array[Dictionary]:
 		owners.append({"start": all_faces.size() / 3, "node": s["node"]})
 		all_faces.append_array(s["faces"])
 	var world_tri: TriangleMesh = TriangleMesh.new()
-	if all_faces.is_empty() or not world_tri.create_from_faces(all_faces):
-		show_results()
+	if all_faces.is_empty():
+		scan_state = ScanState.NO_GEOMETRY
+		return issues
+	if not world_tri.create_from_faces(all_faces):
+		scan_state = ScanState.UNAVAILABLE
 		return issues
 	var grouped: Dictionary = {}
+	var checked_surface: bool = false
 	for s: Dictionary in surfaces:
 		var faces: PackedVector3Array = s["faces"]
 		for i: int in range(0, faces.size() - 2, 3):
@@ -90,6 +97,7 @@ static func run() -> Array[Dictionary]:
 			var angle: float = rad_to_deg(acos(clampf(n.y, -1.0, 1.0)))
 			if angle > WALL_ANGLE:
 				continue
+			checked_surface = true
 			if angle > max_slope + 0.5:
 				marks.append({"kind": "slope", "tri": PackedVector3Array([a, b, c]), "normal": n})
 				# Report the shape the slope belongs to (the ramp, not its whole tree).
@@ -119,6 +127,10 @@ static func run() -> Array[Dictionary]:
 	for key: String in grouped:
 		issues.append(grouped[key])
 	issues.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return SEVERITY[x["kind"]] > SEVERITY[y["kind"]])
+	if not checked_surface:
+		scan_state = ScanState.NO_GEOMETRY
+	else:
+		scan_state = ScanState.CLEAN if issues.is_empty() else ScanState.ISSUES
 	show_results()
 	return issues
 
@@ -224,13 +236,32 @@ static func _cell(p: Vector3, n: Vector3) -> PackedVector3Array:
 ## Index of the issue last shown on the status line.
 static var cursor: int = -1
 
-## After a check: "no issues", or the first issue with "Next ›".
-static func report_results() -> void:
-	cursor = -1
-	if issues.is_empty():
-		CsgBlockoutStatus.report(CsgBlockoutI18n.t("CHECKS_NONE"))
-	else:
+static func summary() -> String:
+	match scan_state:
+		ScanState.CLEARED:
+			return CsgBlockoutI18n.t("CHECKS_CLEARED")
+		ScanState.SCENE_CHANGED:
+			return CsgBlockoutI18n.t("CHECKS_SCENE_CHANGED")
+		ScanState.NO_SCENE:
+			return CsgBlockoutI18n.t("CHECKS_NO_SCENE")
+		ScanState.NO_GEOMETRY:
+			return CsgBlockoutI18n.t("CHECKS_NO_GEOMETRY")
+		ScanState.UNAVAILABLE:
+			return CsgBlockoutI18n.t("CHECKS_UNAVAILABLE")
+		ScanState.CLEAN:
+			return CsgBlockoutI18n.t("CHECKS_NONE")
+		ScanState.ISSUES:
+			return CsgBlockoutI18n.tf("CHECKS_SUMMARY", [issues.size()])
+		_:
+			return CsgBlockoutI18n.t("CHECKS_NOT_RUN")
+
+## The viewport command also selects and frames the first issue.
+static func report_results(focus_issue: bool = true) -> void:
+	if focus_issue and scan_state == ScanState.ISSUES:
 		show_issue(0)
+	else:
+		CsgBlockoutStatus.report(summary())
+		_report_serial = CsgBlockoutStatus.serial()
 
 ## Selects the shape of issue `index` (wrapping around), frames it and says what's
 ## wrong on the status line, with "Next ›" while there are others.
@@ -250,6 +281,7 @@ static func show_issue(index: int) -> void:
 	var text: String = CsgBlockoutI18n.tf("STATUS_CHECK_ISSUE", [cursor + 1, issues.size(), shape_name, describe(issue)])
 	var next_label: String = CsgBlockoutI18n.t("ACTION_NEXT") if issues.size() > 1 else ""
 	CsgBlockoutStatus.report(text, EditorToaster.SEVERITY_WARNING, false, next_label, func() -> void: show_issue(cursor + 1))
+	_report_serial = CsgBlockoutStatus.serial()
 
 ## Frames the selection with the editor's own "Focus Selection" shortcut (whatever key
 ## the user bound), sent to the 3D viewport after giving it keyboard focus.
@@ -309,10 +341,15 @@ static func clear_highlight() -> void:
 	_instance = RID()
 	_mesh = null
 
-static func clear() -> void:
+static func clear(state: ScanState = ScanState.NOT_RUN) -> void:
+	scan_state = state
 	issues.clear()
 	marks.clear()
+	cursor = -1
 	clear_highlight()
+	if _report_serial == CsgBlockoutStatus.serial():
+		CsgBlockoutStatus.clear()
+	_report_serial = -1
 
 ## Localized one-line description of an issue.
 static func describe(issue: Dictionary) -> String:

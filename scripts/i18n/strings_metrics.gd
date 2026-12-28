@@ -16,6 +16,10 @@ const STRINGS: Dictionary = {
 		"zh": "显示尺寸标注", "en": "Show Dimensions", "ja": "寸法を表示", "ko": "치수 표시",
 		"es": "Mostrar dimensiones", "pt": "Mostrar dimensões", "ru": "Показывать размеры",
 	},
+	"DIMENSIONS_INVALID": {
+		"zh": "请输入有限的正数", "en": "Enter a finite positive number", "ja": "有限の正の数を入力してください", "ko": "유한한 양수를 입력하세요",
+		"es": "Introduce un número positivo finito", "pt": "Insira um número positivo finito", "ru": "Введите конечное положительное число",
+	},
 	"DIMENSIONS_TOOLTIP": {
 		"zh": "在视口里标出选中图元的宽 × 高 × 深（米）", "en": "Label width × height × depth (meters) of the selected shapes in the viewport",
 		"ja": "選択したシェイプの幅×高さ×奥行き（m）をビューポートに表示", "ko": "선택한 도형의 너비 × 높이 × 깊이(m)를 뷰포트에 표시",
@@ -59,6 +63,30 @@ const STRINGS: Dictionary = {
 	"CLEAR_CHECKS": {
 		"zh": "清除", "en": "Clear", "ja": "クリア", "ko": "지우기",
 		"es": "Limpiar", "pt": "Limpar", "ru": "Очистить",
+	},
+	"CHECKS_NOT_RUN": {
+		"zh": "尚未运行检查", "en": "Checks have not run", "ja": "チェックは未実行です", "ko": "아직 검사를 실행하지 않았습니다",
+		"es": "Aún no se han ejecutado las comprobaciones", "pt": "As verificações ainda não foram executadas", "ru": "Проверки ещё не запускались",
+	},
+	"CHECKS_CLEARED": {
+		"zh": "检查结果已清除", "en": "Check results cleared", "ja": "チェック結果をクリアしました", "ko": "검사 결과를 지웠습니다",
+		"es": "Se borraron los resultados", "pt": "Resultados das verificações limpos", "ru": "Результаты проверок очищены",
+	},
+	"CHECKS_SCENE_CHANGED": {
+		"zh": "场景已切换，请运行检查", "en": "Scene changed. Run checks.", "ja": "シーンが切り替わりました。チェックを実行してください。", "ko": "씬이 바뀌었습니다. 검사를 실행하세요.",
+		"es": "La escena cambió. Ejecuta las comprobaciones.", "pt": "A cena mudou. Execute as verificações.", "ru": "Сцена сменилась. Запустите проверку.",
+	},
+	"CHECKS_NO_SCENE": {
+		"zh": "没有打开的场景可检查", "en": "No open scene to check", "ja": "チェックするシーンが開かれていません", "ko": "검사할 열린 씬이 없습니다",
+		"es": "No hay ninguna escena abierta para comprobar", "pt": "Nenhuma cena aberta para verificar", "ru": "Нет открытой сцены для проверки",
+	},
+	"CHECKS_NO_GEOMETRY": {
+		"zh": "没有可检查的白盒几何体", "en": "No checkable blockout geometry", "ja": "チェックできるブロックアウト形状がありません", "ko": "검사할 수 있는 블록아웃 지오메트리가 없습니다",
+		"es": "No hay geometría de blockout que se pueda comprobar", "pt": "Não há geometria de blockout que possa ser verificada", "ru": "Нет геометрии блокаута, доступной для проверки",
+	},
+	"CHECKS_UNAVAILABLE": {
+		"zh": "无法检查场景几何体", "en": "Could not scan the scene geometry", "ja": "シーンの形状をスキャンできませんでした", "ko": "씬의 지오메트리를 검사할 수 없습니다",
+		"es": "No se pudo analizar la geometría de la escena", "pt": "Não foi possível analisar a geometria da cena", "ru": "Не удалось проверить геометрию сцены",
 	},
 	"CHECKS_NONE": {
 		"zh": "没有发现问题", "en": "No issues found", "ja": "問題は見つかりませんでした", "ko": "문제가 없습니다",
@@ -135,13 +163,13 @@ const STRINGS: Dictionary = {
 		"es": "Jugar desde aquí", "pt": "Jogar daqui", "ru": "Играть отсюда",
 	},
 	"PLAY_HERE_TOOLTIP": {
-		"zh": "从这里试玩：在视口中心（快捷键时为光标处）放一个按角色参数行动的测试小人并运行当前场景",
-		"en": "Play From Here: run the current scene with a test character at the viewport center (at the cursor when using the shortcut), moving with the player metrics",
-		"ja": "ここからプレイ：ビューポート中央（ショートカット時はカーソル位置）にプレイヤー設定どおりに動くテストキャラを置いて現在のシーンを実行",
-		"ko": "여기서 플레이: 뷰포트 중앙(단축키 사용 시 커서 위치)에 플레이어 설정대로 움직이는 테스트 캐릭터를 두고 현재 씬 실행",
-		"es": "Jugar desde aquí: ejecuta la escena actual con un personaje de prueba en el centro del viewport (en el cursor con el atajo) que se mueve con las métricas del jugador",
-		"pt": "Jogar daqui: executa a cena atual com um personagem de teste no centro da viewport (no cursor ao usar o atalho), com as métricas do jogador",
-		"ru": "Играть отсюда: запустить текущую сцену с тестовым персонажем в центре вьюпорта (под курсором при горячей клавише) с параметрами игрока",
+		"zh": "从视口中心试玩：在视口中心放置按角色参数行动的测试角色，并运行当前场景",
+		"en": "Play from Viewport Center: run the current scene with a test character that starts at the center of the 3D viewport and uses the player metrics",
+		"ja": "ビューポート中央からプレイ：プレイヤー設定に従って動くテストキャラクターを 3D ビューポート中央に配置し、現在のシーンを実行",
+		"ko": "뷰포트 중앙에서 플레이: 플레이어 설정에 따라 움직이는 테스트 캐릭터를 3D 뷰포트 중앙에 배치하고 현재 씬을 실행",
+		"es": "Jugar desde el centro de la vista 3D: ejecuta la escena actual con un personaje de prueba que parte del centro de la vista y usa las métricas del jugador",
+		"pt": "Jogar a partir do centro da vista 3D: executa a cena atual com um personagem de teste que começa no centro da vista e usa as métricas do jogador",
+		"ru": "Играть из центра 3D-вьюпорта: запустить текущую сцену с тестовым персонажем, который начинает в центре вьюпорта и использует параметры игрока",
 	},
 	"WARN_PLAY_HERE_SAVE": {
 		"zh": "请先保存场景，再从这里试玩", "en": "Save the scene before using Play From Here", "ja": "「ここからプレイ」の前にシーンを保存してください", "ko": "여기서 플레이 전에 씬을 저장하세요",

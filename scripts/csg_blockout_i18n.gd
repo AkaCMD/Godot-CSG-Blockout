@@ -265,6 +265,24 @@ const TABLE: Dictionary = {
 		"pt": "Aplicar material aos selecionados",
 		"ru": "Применить материал к выбранным"
 	},
+	"DEFAULT_MATERIAL": {
+		"zh": "默认材质",
+		"en": "Default material",
+		"ja": "既定のマテリアル",
+		"ko": "기본 머티리얼",
+		"es": "Material por defecto",
+		"pt": "Material padrão",
+		"ru": "Материал по умолчанию",
+	},
+	"REASON_SELECT_MATERIAL_TARGET": {
+		"zh": "请选择可编辑的 CSG 形状或包含此类形状的组",
+		"en": "Select an editable CSG shape or a group containing one",
+		"ja": "編集可能な CSG 形状か、それを含むグループを選択してください",
+		"ko": "편집 가능한 CSG 도형이나 이를 포함한 그룹을 선택하세요",
+		"es": "Selecciona una forma CSG editable o un grupo que la contenga",
+		"pt": "Selecione uma forma CSG editável ou um grupo que a contenha",
+		"ru": "Выберите редактируемую CSG-фигуру или группу, в которой она находится",
+	},
 	"APPLY_MATERIAL": {
 		"zh": "应用材质",
 		"en": "Apply Material",
@@ -603,7 +621,7 @@ static func t(key_or_text: String) -> String:
 
 static func tf(key_or_text: String, args: Array[Variant] = []) -> String:
 	var tmpl: String = t(key_or_text)
-	if args.is_empty():
+	if args.is_empty() or "%" not in tmpl:
 		return tmpl
 	return tmpl % args
 

@@ -7,7 +7,7 @@ extends RefCounted
 ## badge in the bottom left. Modal tools are one-shot: they end after one result
 ## unless started locked (double-click their button).
 
-signal active_tool_changed(tool_id: StringName)
+signal tool_state_changed(tool_id: StringName, repeating: bool)
 
 const PASS: int = EditorPlugin.AFTER_GUI_INPUT_PASS
 const STOP: int = EditorPlugin.AFTER_GUI_INPUT_STOP
@@ -67,8 +67,7 @@ func get_tool(tool_id: StringName) -> CsgBlockoutTool:
 
 func activate(tool: CsgBlockoutTool, p_locked: bool = false) -> void:
 	if active == tool:
-		locked = p_locked
-		refresh()
+		set_locked(p_locked)
 		return
 	if active != null:
 		var previous: CsgBlockoutTool = active
@@ -78,7 +77,7 @@ func activate(tool: CsgBlockoutTool, p_locked: bool = false) -> void:
 	active = tool
 	locked = p_locked
 	tool.activate()
-	active_tool_changed.emit(tool.get_id())
+	tool_state_changed.emit(tool.get_id(), locked)
 	refresh()
 
 func deactivate(tool: CsgBlockoutTool = null) -> void:
@@ -88,7 +87,7 @@ func deactivate(tool: CsgBlockoutTool = null) -> void:
 	active = null
 	locked = false
 	previous.deactivate()
-	active_tool_changed.emit(&"")
+	tool_state_changed.emit(&"", false)
 	refresh()
 
 ## A tool produced its result: it ends, unless locked.
@@ -103,6 +102,7 @@ func finish(tool: CsgBlockoutTool) -> void:
 
 func set_locked(value: bool) -> void:
 	locked = value and active != null
+	tool_state_changed.emit(active.get_id() if active != null else &"", locked)
 	refresh()
 
 func is_active(tool_id: StringName) -> bool:
@@ -251,74 +251,154 @@ func _draw_hud(overlay: Control, cam: Camera3D) -> void:
 		var text: String = CsgBlockoutI18n.tf("HUD_GRID", [grid.label()])
 		if not grid.snap_enabled:
 			text += " · " + CsgBlockoutI18n.t("HUD_SNAP_OFF")
-		draw_label(overlay, font, font_size, Vector2(pad * 2.0, overlay.size.y - pad * 2.0), text, false)
+		text = _fit(font, text, font_size, overlay.size.x - 4.0 * pad)
+		if not text.is_empty():
+			draw_label(overlay, font, font_size, Vector2(pad * 2.0, overlay.size.y - pad * 2.0), text)
 	var y: float = 10.0 * scale
 	if active != null:
 		var chip: Dictionary = active.chip()
 		if not chip.is_empty():
-			var rect: Rect2 = _draw_chip(overlay, chip, y, spots)
+			var rect: Rect2 = _draw_chip(overlay, chip, y, spots, scale)
 			rects.append(rect)
 			y = rect.end.y + 6.0 * scale
-	if CsgBlockoutStatus.is_visible():
+	if y < overlay.size.y and CsgBlockoutStatus.is_visible():
 		rects.append(_draw_status(overlay, y, spots))
 	_hotspots[key] = spots
 	_hud_rects[key] = rects
 
-## The chip: [accent | Title  step  (key)label …  (Esc) exit]. Returns its rect.
-func _draw_chip(overlay: Control, chip: Dictionary, y: float, spots: Array[Dictionary]) -> Rect2:
-	var s: float = EditorInterface.get_editor_scale()
+## Measures and wraps chip items before drawing so the buttons and their hit areas
+## share the same rectangles. Keep Esc with the title when the chip needs rows.
+func _draw_chip(overlay: Control, chip: Dictionary, y: float, spots: Array[Dictionary], s: float) -> Rect2:
 	var theme: Theme = EditorInterface.get_editor_theme()
 	var font: Font = overlay.get_theme_font(&"font", &"Label")
 	var bold: Font = theme.get_font(&"bold", &"EditorFonts") if theme != null and theme.has_font(&"bold", &"EditorFonts") else font
-	var title_size: int = int(round(15 * s))
-	var step_size: int = int(round(14 * s))
-	var key_size: int = int(round(12 * s))
+	var key_size: int = int(round(12.0 * s))
 	var palette := CsgBlockoutUiTheme.new(overlay)
 	var accent: Color = chip.get("accent", palette.accent)
-	var title: String = chip.get("title", "")
-	var step: String = chip.get("step", "")
-	var warn: bool = bool(chip.get("warn", false))
+	var margin: float = minf(8.0 * s, overlay.size.x * 0.04)
+	var pad_x: float = minf(12.0 * s, overlay.size.x * 0.07)
+	var pad_y: float = 5.0 * s
+	var gap: float = 8.0 * s
+	var available: float = overlay.size.x - 2.0 * (margin + pad_x)
+	if available < 1.0:
+		return Rect2()
+
+	var step_color: Color = CsgBlockoutUiTheme.readable_on(palette.warning, palette.surface, palette.text) if chip.get("warn", false) else palette.text
+	var title: Dictionary = _hud_item(bold, int(round(15.0 * s)), chip.get("title", ""), palette.text)
+	var step: Dictionary = _hud_item(font, int(round(14.0 * s)), chip.get("step", ""), step_color)
+	var items: Array[Dictionary] = [title, step]
 	var tags: Array = chip.get("tags", [])
 	if locked:
-		tags = tags + [{"key": "", "label": CsgBlockoutI18n.t("TAG_LOCKED"), "on": true, "toggle": func() -> void: set_locked(false)}]
-	var pad_x: float = 12.0 * s
-	var pad_y: float = 7.0 * s
-	var gap: float = 12.0 * s
-	var exit_label: String = CsgBlockoutI18n.t("KEY_EXIT")
-	# Measure.
-	var title_w: float = bold.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, title_size).x
-	var step_w: float = font.get_string_size(step, HORIZONTAL_ALIGNMENT_LEFT, -1, step_size).x
-	var tag_ws: Array[float] = []
+		tags = tags + [{"label": CsgBlockoutI18n.t("TAG_LOCKED"), "on": true, "toggle": func() -> void: set_locked(false)}]
 	for tag: Dictionary in tags:
-		tag_ws.append(_tag_width(font, bold, tag, key_size, s))
-	var esc_w: float = _keycap_width(bold, "Esc", key_size, s) + 5.0 * s + font.get_string_size(exit_label, HORIZONTAL_ALIGNMENT_LEFT, -1, key_size).x
-	var height: float = maxf(bold.get_height(title_size), font.get_height(step_size)) + pad_y * 2.0
-	var width: float = pad_x + 4.0 * s + title_w + gap + step_w + gap + esc_w + pad_x
-	for w: float in tag_ws:
-		width += w + gap
-	var x0: float = roundf((overlay.size.x - width) * 0.5)
-	var rect: Rect2 = Rect2(x0, y, width, height)
+		var on: bool = tag.get("on", false)
+		var color: Color = CsgBlockoutUiTheme.readable_on(palette.accent, palette.surface, palette.text) if on else palette.text
+		items.append(_hud_item(font, key_size, tag.get("label", ""), color, tag.get("key", ""), tag.get("toggle", Callable()), on))
+	var cancel: Callable = active.cancel if active != null else Callable()
+	items.append(_hud_item(font, key_size, CsgBlockoutI18n.t("KEY_EXIT"), palette.text, "Esc", cancel))
+	var full_width: float = gap * (items.size() - 1)
+	for item: Dictionary in items:
+		_measure_hud_item(item, available, bold, key_size, s)
+		full_width += (item["size"] as Vector2).x
+	if full_width > available:
+		var exit: Dictionary = _hud_item(font, key_size, "", palette.text, "Esc", cancel)
+		_measure_hud_item(exit, available, bold, key_size, s)
+		items.pop_back()
+		items.insert(1, exit)
+
+	var row: Array[Dictionary] = []
+	var rows: Array[Array] = []
+	var row_width: float = 0.0
+	var width: float = 0.0
+	for item: Dictionary in items:
+		var item_width: float = (item["size"] as Vector2).x
+		if not row.is_empty() and row_width + gap + item_width > available:
+			rows.append(row)
+			width = maxf(width, row_width)
+			row = []
+			row_width = 0.0
+		row_width += item_width if row.is_empty() else gap + item_width
+		row.append(item)
+	rows.append(row)
+	width = maxf(width, row_width) + 2.0 * pad_x
+
+	var row_gap: float = 2.0 * s
+	var height: float = 2.0 * pad_y + row_gap * (rows.size() - 1)
+	var row_heights: Array[float] = []
+	for line: Array in rows:
+		var line_height: float = 0.0
+		for item: Dictionary in line:
+			line_height = maxf(line_height, (item["size"] as Vector2).y)
+		row_heights.append(line_height)
+		height += line_height
+
+	var rect := Rect2((overlay.size.x - width) * 0.5, y, width, height)
 	overlay.draw_style_box(CsgBlockoutUiTheme.panel(palette.surface, palette.border, s), rect)
-	overlay.draw_rect(Rect2(rect.position + Vector2(0.0, 6.0 * s), Vector2(4.0 * s, height - 12.0 * s)), accent)
-	var baseline: float = y + (height + bold.get_ascent(title_size) - bold.get_descent(title_size)) * 0.5
-	var x: float = x0 + pad_x + 4.0 * s
-	overlay.draw_string(bold, Vector2(x, baseline), title, HORIZONTAL_ALIGNMENT_LEFT, -1, title_size, palette.text)
-	x += title_w + gap
-	var step_color: Color = CsgBlockoutUiTheme.readable_on(palette.warning, palette.surface, palette.text) if warn else palette.text
-	overlay.draw_string(font, Vector2(x, baseline), step, HORIZONTAL_ALIGNMENT_LEFT, -1, step_size, step_color)
-	x += step_w + gap
-	for i: int in tags.size():
-		var tag: Dictionary = tags[i]
-		var tag_rect: Rect2 = _draw_tag(overlay, font, bold, tag, Vector2(x, y + height * 0.5), key_size, s, palette)
-		if tag.get("toggle") is Callable and (tag["toggle"] as Callable).is_valid():
-			spots.append({"rect": tag_rect.grow(3.0 * s), "call": tag["toggle"]})
-		x += tag_ws[i] + gap
-	var esc_rect: Rect2 = _draw_keycap(overlay, bold, "Esc", Vector2(x, y + height * 0.5), key_size, s, palette, false)
-	overlay.draw_string(font, Vector2(esc_rect.end.x + 5.0 * s, baseline), exit_label, HORIZONTAL_ALIGNMENT_LEFT, -1, key_size, palette.muted)
-	spots.append({"rect": Rect2(esc_rect.position, Vector2(esc_w, esc_rect.size.y)).grow(4.0 * s), "call": func() -> void:
-		if active != null:
-			active.cancel()})
+	overlay.draw_rect(Rect2(rect.position + Vector2(0.0, pad_y), Vector2(minf(4.0 * s, pad_x), height - 2.0 * pad_y)), accent)
+	var top: float = y + pad_y
+	for row_index: int in rows.size():
+		var left: float = rect.position.x + pad_x
+		var mid: float = top + row_heights[row_index] * 0.5
+		for item: Dictionary in rows[row_index]:
+			var size: Vector2 = item["size"]
+			var bounds := Rect2(left, mid - size.y * 0.5, size.x, size.y)
+			_draw_hud_item(overlay, item, bounds, bold, key_size, s, palette, spots)
+			left = bounds.end.x + gap
+		top += row_heights[row_index] + row_gap
 	return rect
+
+func _hud_item(font: Font, size: int, label: String, color: Color, key: String = "", action: Callable = Callable(), on: bool = false) -> Dictionary:
+	return {"font": font, "font_size": size, "label": label, "color": color, "key": key, "action": action, "on": on}
+
+func _measure_hud_item(item: Dictionary, available: float, bold: Font, key_size: int, s: float) -> void:
+	var label: String = item["label"]
+	var font: Font = item["font"]
+	var key: String = item["key"]
+	var font_size: int = item["font_size"]
+	var clickable: bool = (item["action"] as Callable).is_valid()
+	var pad: float = minf(4.0 * s, available * 0.1) if clickable else 0.0
+	var key_width: float = 0.0
+	if not key.is_empty():
+		key_width = _keycap_width(bold, key, key_size, s)
+		var label_room: float = 0.0 if label.is_empty() else 5.0 * s + font_size
+		if key_width + label_room > available - 2.0 * pad:
+			if label.is_empty():
+				label = key
+			key = ""
+			key_width = 0.0
+		elif not label.is_empty():
+			key_width += 5.0 * s
+	var text_width: float = minf(available - 2.0 * pad - key_width, font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x)
+	var paragraph := TextParagraph.new()
+	paragraph.break_flags = TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND | TextServer.BREAK_ADAPTIVE
+	if not label.is_empty():
+		paragraph.width = text_width
+		paragraph.add_string(label, font, font_size)
+	var height: float = paragraph.get_size().y
+	if not key.is_empty():
+		height = maxf(height, bold.get_height(key_size) + 4.0 * s)
+	if clickable:
+		height = maxf(height + 4.0 * s, 26.0 * s)
+	item["key"] = key
+	item["key_width"] = key_width
+	item["pad"] = pad
+	item["paragraph"] = paragraph
+	item["size"] = Vector2(text_width + key_width + 2.0 * pad, height)
+
+func _draw_hud_item(overlay: Control, item: Dictionary, rect: Rect2, bold: Font, key_size: int, s: float, palette: CsgBlockoutUiTheme, spots: Array[Dictionary]) -> void:
+	var action: Callable = item["action"]
+	if action.is_valid():
+		var bg: Color = palette.surface.lerp(palette.text, 0.06)
+		overlay.draw_style_box(CsgBlockoutUiTheme.panel(bg, palette.border, s, 4.0, 0.0), rect)
+		var visible: Rect2 = rect.intersection(Rect2(Vector2.ZERO, overlay.size))
+		if visible.has_area():
+			spots.append({"rect": visible, "call": action})
+	var mid: Vector2 = Vector2(rect.position.x + float(item["pad"]), rect.get_center().y)
+	var key: String = item["key"]
+	if not key.is_empty():
+		_draw_keycap(overlay, bold, key, mid, key_size, s, palette, item["on"])
+	var paragraph: TextParagraph = item["paragraph"]
+	paragraph.draw(overlay.get_canvas_item(), mid + Vector2(item["key_width"], -paragraph.get_size().y * 0.5), item["color"])
 
 func _draw_status(overlay: Control, y: float, spots: Array[Dictionary]) -> Rect2:
 	var s: float = EditorInterface.get_editor_scale()
@@ -329,27 +409,35 @@ func _draw_status(overlay: Control, y: float, spots: Array[Dictionary]) -> Rect2
 	var icon_color: Color = palette.warning if CsgBlockoutStatus.warning else palette.success
 	var text: String = CsgBlockoutStatus.text
 	var action_text: String = CsgBlockoutStatus.action_label
-	var pad_x: float = 12.0 * s
+	var pad_x: float = minf(12.0 * s, overlay.size.x * 0.07)
 	var pad_y: float = 6.0 * s
-	var icon_w: float = font.get_string_size(icon, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
-	var action_w: float = 0.0 if action_text.is_empty() else font.get_string_size(action_text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x + 14.0 * s
+	var margin: float = minf(8.0 * s, overlay.size.x * 0.04)
+	var available: float = overlay.size.x - 2.0 * (margin + pad_x)
+	var icon_w: float = font.get_string_size(icon, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x + 8.0 * s
+	if icon_w > available:
+		return Rect2()
+	available -= icon_w
+	var action_gap: float = 8.0 * s
+	action_text = _fit(font, action_text, size, available - action_gap)
+	var action_w: float = font.get_string_size(action_text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+	if not action_text.is_empty():
+		action_w += action_gap
 	# Long messages (paths, node lists) are cut to fit the viewport.
-	var max_text_w: float = overlay.size.x - 48.0 * s - pad_x * 2.0 - icon_w - 8.0 * s - action_w
-	text = _fit(font, text, size, max_text_w)
+	text = _fit(font, text, size, available - action_w)
 	var text_w: float = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
 	var height: float = font.get_height(size) + pad_y * 2.0
-	var width: float = pad_x + icon_w + 8.0 * s + text_w + action_w + pad_x
-	var rect: Rect2 = Rect2(roundf((overlay.size.x - width) * 0.5), y, width, height)
+	var width: float = 2.0 * pad_x + icon_w + text_w + action_w
+	var rect := Rect2((overlay.size.x - width) * 0.5, y, width, height)
 	overlay.draw_style_box(CsgBlockoutUiTheme.panel(palette.surface, palette.border, s), rect)
 	var baseline: float = y + (height + font.get_ascent(size) - font.get_descent(size)) * 0.5
 	var x: float = rect.position.x + pad_x
 	overlay.draw_string(font, Vector2(x, baseline), icon, HORIZONTAL_ALIGNMENT_LEFT, -1, size, CsgBlockoutUiTheme.readable_on(icon_color, palette.surface, palette.text))
-	x += icon_w + 8.0 * s
+	x += icon_w
 	overlay.draw_string(font, Vector2(x, baseline), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, palette.text)
-	x += text_w + 14.0 * s
+	x += text_w
 	if not action_text.is_empty():
-		overlay.draw_string(font, Vector2(x, baseline), action_text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, CsgBlockoutUiTheme.readable_on(palette.accent, palette.surface, palette.text))
-		spots.append({"rect": Rect2(x - 6.0 * s, y, action_w + 6.0 * s, height), "call": CsgBlockoutStatus.trigger})
+		overlay.draw_string(font, Vector2(x + action_gap, baseline), action_text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, CsgBlockoutUiTheme.readable_on(palette.accent, palette.surface, palette.text))
+		spots.append({"rect": Rect2(x, y, action_w + pad_x, height), "call": CsgBlockoutStatus.trigger})
 	return rect
 
 ## Gives keyboard focus to the 3D viewport of `camera` (or the first one) and returns
@@ -367,8 +455,12 @@ static func focus_viewport(camera: Camera3D = null) -> Control:
 
 ## `text`, shortened with "…" until it fits in `max_width`.
 static func _fit(font: Font, text: String, size: int, max_width: float) -> String:
-	if max_width <= 0.0 or font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x <= max_width:
+	if max_width <= 0.0:
+		return ""
+	if font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x <= max_width:
 		return text
+	if font.get_string_size("…", HORIZONTAL_ALIGNMENT_LEFT, -1, size).x > max_width:
+		return ""
 	var lo: int = 0
 	var hi: int = text.length()
 	while lo < hi:
@@ -378,29 +470,6 @@ static func _fit(font: Font, text: String, size: int, max_width: float) -> Strin
 		else:
 			hi = mid - 1
 	return text.left(lo) + "…"
-
-func _tag_width(font: Font, bold: Font, tag: Dictionary, size: int, s: float) -> float:
-	var w: float = font.get_string_size(String(tag.get("label", "")), HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
-	var key: String = String(tag.get("key", ""))
-	if not key.is_empty():
-		w += _keycap_width(bold, key, size, s) + 5.0 * s
-	return w
-
-## A key cap followed by its label; "on" tags are tinted with the accent.
-func _draw_tag(overlay: Control, font: Font, bold: Font, tag: Dictionary, left_mid: Vector2, size: int, s: float, palette: CsgBlockoutUiTheme) -> Rect2:
-	var on: bool = bool(tag.get("on", false))
-	var key: String = String(tag.get("key", ""))
-	var label: String = String(tag.get("label", ""))
-	var x: float = left_mid.x
-	var rect: Rect2 = Rect2(left_mid, Vector2.ZERO)
-	if not key.is_empty():
-		rect = _draw_keycap(overlay, bold, key, left_mid, size, s, palette, on)
-		x = rect.end.x + 5.0 * s
-	var baseline: float = left_mid.y + (font.get_ascent(size) - font.get_descent(size)) * 0.5
-	var fg: Color = CsgBlockoutUiTheme.readable_on(palette.accent, palette.surface, palette.text) if on else palette.muted
-	overlay.draw_string(font, Vector2(x, baseline), label, HORIZONTAL_ALIGNMENT_LEFT, -1, size, fg)
-	var label_w: float = font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
-	return Rect2(Vector2(left_mid.x, left_mid.y - font.get_height(size) * 0.5), Vector2(x + label_w - left_mid.x, font.get_height(size)))
 
 func _keycap_width(bold: Font, key: String, size: int, s: float) -> float:
 	return bold.get_string_size(key, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x + 12.0 * s

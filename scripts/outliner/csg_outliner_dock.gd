@@ -390,24 +390,26 @@ func _build_checks_page() -> void:
 	run_btn.icon = _icon(&"Play")
 	run_btn.pressed.connect(func() -> void:
 		CsgBlockoutValidator.run()
+		CsgBlockoutValidator.report_results(false)
 		refresh_checks())
 	bar.add_child(run_btn)
 	var clear_btn: Button = Button.new()
 	clear_btn.text = CsgBlockoutI18n.t("CLEAR_CHECKS")
 	clear_btn.pressed.connect(func() -> void:
-		CsgBlockoutValidator.clear()
+		CsgBlockoutValidator.clear(CsgBlockoutValidator.ScanState.CLEARED)
+		CsgBlockoutValidator.report_results(false)
 		refresh_checks())
 	bar.add_child(clear_btn)
 	_checks_summary = Label.new()
-	_checks_summary.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_checks_summary.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	bar.add_child(_checks_summary)
+	_checks_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	page.add_child(_checks_summary)
 	checks_tree = Tree.new()
 	checks_tree.name = "ChecksTree"
 	checks_tree.hide_root = true
 	checks_tree.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	checks_tree.item_selected.connect(_on_check_selected)
 	page.add_child(checks_tree)
+	refresh_checks()
 
 ## Shows the checks tab (and the dock) with the latest validation results.
 func show_checks() -> void:
@@ -423,10 +425,7 @@ func refresh_checks() -> void:
 	checks_tree.clear()
 	var root_item: TreeItem = checks_tree.create_item()
 	var issues: Array[Dictionary] = CsgBlockoutValidator.issues
-	if issues.is_empty():
-		_checks_summary.text = CsgBlockoutI18n.t("CHECKS_NONE")
-		return
-	_checks_summary.text = CsgBlockoutI18n.tf("CHECKS_SUMMARY", [issues.size()])
+	_checks_summary.text = CsgBlockoutValidator.summary()
 	for i: int in issues.size():
 		var issue: Dictionary = issues[i]
 		var item: TreeItem = checks_tree.create_item(root_item)

@@ -57,9 +57,13 @@ const STRINGS: Dictionary = {
 		"zh": "窗", "en": "Window", "ja": "窓", "ko": "창문",
 		"es": "Ventana", "pt": "Janela", "ru": "Окно",
 	},
-	"FRAME": {
-		"zh": "带框", "en": "Frame", "ja": "枠あり", "ko": "틀 포함",
-		"es": "Marco", "pt": "Moldura", "ru": "Рама",
+	"FRAME_ON": {
+		"zh": "带框", "en": "Frame on", "ja": "枠あり", "ko": "틀 포함",
+		"es": "Con marco", "pt": "Com moldura", "ru": "С рамой",
+	},
+	"FRAME_OFF": {
+		"zh": "无框", "en": "Frame off", "ja": "枠なし", "ko": "틀 없음",
+		"es": "Sin marco", "pt": "Sem moldura", "ru": "Без рамы",
 	},
 	"MORE_MENU": {
 		"zh": "更多", "en": "More", "ja": "その他", "ko": "더 보기",
@@ -157,6 +161,15 @@ const STRINGS: Dictionary = {
 		"zh": "连续使用", "en": "Repeat", "ja": "連続", "ko": "연속",
 		"es": "Repetir", "pt": "Repetir", "ru": "Повтор",
 	},
+	"REPEAT_DRAWING_TOOLTIP": {
+		"zh": "完成一次后继续使用当前绘制工具。也可以双击工具按钮。",
+		"en": "Keep the drawing tool active after each result. You can also double-click its button.",
+		"ja": "作成後も描画ツールを続けて使います。ツールボタンのダブルクリックでも有効にできます。",
+		"ko": "작업을 마친 후에도 그리기 도구를 유지합니다. 도구 버튼을 더블 클릭해도 됩니다.",
+		"es": "Mantiene activa la herramienta de dibujo después de cada resultado. También puedes hacer doble clic en su botón.",
+		"pt": "Mantém a ferramenta de desenho ativa após cada resultado. Você também pode dar um duplo clique no botão da ferramenta.",
+		"ru": "Оставляет инструмент рисования активным после завершения операции. Можно также дважды щёлкнуть по его кнопке.",
+	},
 	"KEY_EXIT": {
 		"zh": "退出", "en": "Exit", "ja": "終了", "ko": "종료",
 		"es": "Salir", "pt": "Sair", "ru": "Выход",
@@ -169,9 +182,18 @@ const STRINGS: Dictionary = {
 		"zh": "已选中整棵树：%s", "en": "Selected the whole tree: %s", "ja": "ツリー全体を選択：%s", "ko": "트리 전체 선택: %s",
 		"es": "Árbol completo seleccionado: %s", "pt": "Árvore inteira selecionada: %s", "ru": "Выбрано всё дерево: %s",
 	},
-	"PIE_PLAY": {
+	"TOP_PLAY": {
 		"zh": "试玩", "en": "Play", "ja": "プレイ", "ko": "플레이",
 		"es": "Jugar", "pt": "Jogar", "ru": "Играть",
+	},
+	"PIE_PLAY_CURSOR": {
+		"zh": "从光标处试玩",
+		"en": "Play from Cursor",
+		"ja": "カーソル位置からプレイ",
+		"ko": "커서 위치에서 플레이",
+		"es": "Jugar desde el cursor",
+		"pt": "Jogar a partir do cursor",
+		"ru": "Играть с позиции курсора",
 	},
 	"PIE_SHAPES": {
 		"zh": "形状", "en": "Shapes", "ja": "形状", "ko": "도형",

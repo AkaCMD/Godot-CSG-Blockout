@@ -22,12 +22,13 @@ const START_ANGLE: float = -PI / 2.0
 
 var editor_scale: float = 1.0
 var items: Array = [] # Array[Dictionary]
-var menu_stack: Array = [] # Array[Array]
+var menu_stack: Array[Dictionary] = []
 ## Deadzone radius, and the distance from the center to the farthest pill edge.
 var inner_radius: float = BASE_DEADZONE
 var outer_radius: float = BASE_RADIUS
 var active_item_index: int = -1
 var is_in_deadzone: bool = true
+var using_keyboard: bool = false
 var font_size: int = BASE_FONT_SIZE
 
 # Animation state
@@ -41,11 +42,11 @@ var _pills: Array[Rect2] = []
 # Pointer in root-window coordinates, fed from the viewport events the plugin forwards
 # (more reliable than querying the OS cursor, and drivable by tests).
 var _pointer_global: Vector2 = Vector2.ZERO
-var _has_pointer: bool = false
 
 func set_pointer_global(pos: Vector2) -> void:
 	_pointer_global = pos
-	_has_pointer = true
+	using_keyboard = false
+	_update_pointer_selection()
 
 func _ready() -> void:
 	set_process(true)
@@ -66,6 +67,8 @@ func setup(menu_items: Array, p_scale: float = -1.0) -> void:
 	items = menu_items
 	menu_stack.clear()
 	active_item_index = -1
+	is_in_deadzone = true
+	using_keyboard = false
 	_pills = _layout(items)
 	_play_popup_anim()
 
@@ -152,19 +155,54 @@ func _play_popup_anim() -> void:
 	popup_tween.tween_property(self, "anim_progress", 1.0, 0.18)
 	queue_redraw()
 
-func _process(delta: float) -> void:
+func _update_pointer_selection() -> void:
 	if items.is_empty():
 		return
-	var mouse_pos: Vector2 = get_global_transform().affine_inverse() * _pointer_global if _has_pointer else get_local_mouse_position()
+	var mouse_pos: Vector2 = get_global_transform().affine_inverse() * _pointer_global
 	var distance: float = mouse_pos.length()
-	var new_active_index: int = -1
+	active_item_index = -1
 	is_in_deadzone = distance < inner_radius
 	if not is_in_deadzone:
 		var sector: float = TAU / items.size()
 		var rel: float = wrapf(mouse_pos.angle() - START_ANGLE + sector * 0.5, 0.0, TAU)
-		new_active_index = int(rel / sector) % items.size()
-	if new_active_index != active_item_index:
-		active_item_index = new_active_index
+		active_item_index = int(rel / sector) % items.size()
+	queue_redraw()
+
+## Choose the closest heading in the requested direction. Use the sectors' unit
+## positions so longer translated labels don't change the keyboard order.
+func navigate(direction: Vector2) -> void:
+	if not using_keyboard:
+		active_item_index = -1
+	using_keyboard = true
+	is_in_deadzone = false
+	var count: int = items.size()
+	var origin: Vector2 = _direction(active_item_index, count) if active_item_index >= 0 else Vector2.ZERO
+	var best_alignment: float = 0.0
+	var best_distance: float = INF
+	var next: int = active_item_index
+	for i: int in count:
+		if i == active_item_index:
+			continue
+		var offset: Vector2 = _direction(i, count) - origin
+		var alignment: float = offset.normalized().dot(direction)
+		if alignment <= 0.0001:
+			continue
+		var distance: float = offset.length_squared()
+		if (alignment > best_alignment and not is_equal_approx(alignment, best_alignment)) \
+				or (is_equal_approx(alignment, best_alignment) and distance < best_distance - 0.0001):
+			next = i
+			best_alignment = alignment
+			best_distance = distance
+	active_item_index = next
+	queue_redraw()
+
+func confirm_keyboard_selection() -> void:
+	using_keyboard = true
+	queue_redraw()
+	if active_item_index >= 0:
+		execute_active_item()
+
+func _process(delta: float) -> void:
 	var needs_redraw: bool = popup_tween != null and popup_tween.is_running()
 	for i: int in range(items.size()):
 		var target: float = 1.0 if i == active_item_index else 0.0
@@ -204,6 +242,8 @@ func _draw() -> void:
 		var bg: Color = palette.surface.lerp(palette.accent, 0.18 * hover * (0.3 if disabled else 1.0))
 		var border: Color = palette.border if disabled else palette.border.lerp(palette.accent, hover)
 		draw_style_box(CsgBlockoutUiTheme.panel(Color(bg, alpha), Color(border, alpha), s), rect)
+		if using_keyboard and i == active_item_index:
+			draw_style_box(get_theme_stylebox(&"focus", &"Button"), rect)
 		var x: float = rect.position.x + BASE_PAD.x * s
 		var icon: Variant = item.get("icon")
 		var fg: Color = palette.text.lerp(bg, 0.45) if disabled else CsgBlockoutUiTheme.readable_on(palette.text, bg)
@@ -219,7 +259,7 @@ func _draw() -> void:
 func execute_active_item(trigger_close_on_empty: bool = false) -> void:
 	if is_in_deadzone:
 		if not menu_stack.is_empty():
-			go_back()
+			execute_back()
 		elif trigger_close_on_empty:
 			close_requested.emit()
 		return
@@ -233,26 +273,28 @@ func execute_active_item(trigger_close_on_empty: bool = false) -> void:
 			return
 		if item.get("type") == "submenu":
 			action_triggered.emit(item)
-			menu_stack.push_back(items)
+			menu_stack.push_back({"items": items, "index": active_item_index})
 			items = item.get("children", [])
-			active_item_index = -1
-			_pills = _layout(items)
-			_play_popup_anim()
+			_show_level()
 		else:
 			action_triggered.emit(item)
 			close_requested.emit()
 	elif trigger_close_on_empty:
 		close_requested.emit()
 
-func execute_back() -> void:
+func execute_back(from_keyboard: bool = false) -> void:
+	using_keyboard = from_keyboard
 	if not menu_stack.is_empty():
-		go_back()
+		var parent_level: Dictionary = menu_stack.pop_back()
+		items = parent_level["items"]
+		_show_level(parent_level["index"])
 	else:
 		close_requested.emit()
 
-func go_back() -> void:
-	if not menu_stack.is_empty():
-		items = menu_stack.pop_back()
-		active_item_index = -1
-		_pills = _layout(items)
-		_play_popup_anim()
+func _show_level(selected: int = -1) -> void:
+	active_item_index = selected
+	is_in_deadzone = false
+	_pills = _layout(items)
+	_play_popup_anim()
+	if not using_keyboard:
+		_update_pointer_selection()

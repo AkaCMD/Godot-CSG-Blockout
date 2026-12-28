@@ -9,6 +9,7 @@ signal request_create_node(node_type: String)
 ## A tool or action button was pressed; the plugin dispatches it (same ids as the
 ## pie menu and the top bar).
 signal action_requested(action_id: StringName)
+signal repeat_toggled(enabled: bool)
 
 var config: CsgBlockoutConfig:
 	get: return CsgBlockoutConfig.get_config()
@@ -58,9 +59,11 @@ const MATERIALS: Array = [
 ]
 
 var _tool_buttons: Array[Button] = []
+var _repeat_button: Button
 var _op_buttons: Array[Button] = []
 var _material_buttons: Dictionary = {} # MaterialPreset -> Button
 var _picker: Button
+var _material_heading: Label
 var _apply: Button
 var _material_group: ButtonGroup = ButtonGroup.new()
 var _sync_queued: bool = false
@@ -118,28 +121,30 @@ func _build() -> void:
 	add_theme_constant_override(&"margin_right", int(round(2.0 * s)))
 	var scroll: ScrollContainer = ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_RESERVE
+	scroll.follow_focus = true
 	add_child(scroll)
 	var column: VBoxContainer = VBoxContainer.new()
 	column.name = "Palette"
 	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	column.add_theme_constant_override(&"separation", int(round(BASE_SEPARATION * s)))
+	column.add_theme_constant_override(&"separation", int(round(2.0 * BASE_SEPARATION * s)))
 	scroll.add_child(column)
 
+	var drawings: VBoxContainer = _pane(column, s)
 	for spec: Array in TOOLS:
-		column.add_child(_tool_button(spec, s))
-	column.add_child(HSeparator.new())
+		drawings.add_child(_tool_button(spec, s))
+	drawings.add_child(_build_repeat_button(s))
 
 	var shapes: GridContainer = _grid("ShapeGrid", s)
-	column.add_child(shapes)
+	_pane(column, s).add_child(shapes)
 	for spec: Array in SHAPES:
 		var type_name: String = spec[1]
 		var btn: Button = _cell(spec[0], _icon(spec[3]), s, func() -> void: request_create_node.emit(type_name))
 		btn.set_meta("label_key", spec[2])
 		shapes.add_child(btn)
-	column.add_child(HSeparator.new())
 
 	var ops: GridContainer = _grid("OperationGrid", s)
-	column.add_child(ops)
+	_pane(column, s).add_child(ops)
 	for spec: Array in OPERATIONS:
 		var action_id: StringName = spec[2]
 		var btn: Button = _cell(spec[0], _icon(spec[4]), s, func() -> void: action_requested.emit(action_id))
@@ -149,10 +154,15 @@ func _build() -> void:
 		btn.set_meta("tooltip_key", spec[3])
 		ops.add_child(btn)
 		_op_buttons.append(btn)
-	column.add_child(HSeparator.new())
 
+	var material_pane: VBoxContainer = _pane(column, s)
+	_material_heading = Label.new()
+	_material_heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_material_heading.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_material_heading.add_theme_font_size_override(&"font_size", int(round(BASE_FONT_SIZE * s)))
+	material_pane.add_child(_material_heading)
 	var materials: GridContainer = _grid("MaterialGrid", s)
-	column.add_child(materials)
+	material_pane.add_child(materials)
 	for spec: Array in MATERIALS:
 		var preset: CsgBlockoutConfig.MaterialPreset = spec[1]
 		var btn: Button = _cell(spec[0], _icon(spec[3]), s, func() -> void: _set_preset(preset))
@@ -167,12 +177,14 @@ func _build() -> void:
 	_picker.set_meta("i18n_tooltip_key", "MATERIAL_CUSTOM")
 	materials.add_child(_picker)
 	_apply = _cell("ApplyToSelected", _icon("apply_material.svg"), s, _apply_to_selected)
+	_apply.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	CsgBlockoutUiTheme.tint_command_icon(_apply)
-	materials.add_child(_apply)
-	column.add_child(HSeparator.new())
+	_apply.add_theme_font_size_override(&"font_size", int(round(BASE_FONT_SIZE * s)))
+	_apply.clip_text = true
+	material_pane.add_child(_apply)
 
 	var helpers: GridContainer = _grid("HelperGrid", s)
-	column.add_child(helpers)
+	_pane(column, s).add_child(helpers)
 	var ruler: Button = _cell("Ruler", _icon("add_ruler.svg"), s, func() -> void: action_requested.emit(&"add_ruler"))
 	CsgBlockoutUiTheme.tint_command_icon(ruler)
 	ruler.set_meta("i18n_tooltip_key", "ADD_RULER_TOOLTIP")
@@ -183,7 +195,22 @@ func _build() -> void:
 
 	_apply_styles(s)
 	_translate()
-	_sync_materials()
+
+func _pane(column: VBoxContainer, s: float) -> VBoxContainer:
+	var pane: MarginContainer = MarginContainer.new()
+	var background: Panel = Panel.new()
+	background.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pane.add_child(background)
+	var inset: MarginContainer = MarginContainer.new()
+	var spacing: int = int(round(BASE_SEPARATION * s))
+	for side: StringName in [&"margin_left", &"margin_right", &"margin_top", &"margin_bottom"]:
+		inset.add_theme_constant_override(side, spacing)
+	pane.add_child(inset)
+	var content: VBoxContainer = VBoxContainer.new()
+	content.add_theme_constant_override(&"separation", spacing)
+	inset.add_child(content)
+	column.add_child(pane)
+	return content
 
 func _refresh_styles() -> void:
 	if is_inside_tree():
@@ -209,7 +236,6 @@ func _apply_styles(s: float) -> void:
 		b.flat = false
 		b.add_theme_stylebox_override(&"normal", normal)
 		b.add_theme_stylebox_override(&"disabled", normal)
-		b.add_theme_stylebox_override(&"focus", StyleBoxEmpty.new())
 		b.add_theme_stylebox_override(&"hover", hover)
 		b.add_theme_stylebox_override(&"pressed", pressed)
 		b.add_theme_stylebox_override(&"hover_pressed", hover_pressed)
@@ -229,8 +255,7 @@ func _tool_button(spec: Array, s: float) -> Button:
 	btn.name = "Tool_" + String(tool_id)
 	btn.flat = true
 	btn.toggle_mode = true
-	# Keep keyboard focus in the viewport, so Esc and the tool keys keep working.
-	btn.focus_mode = Control.FOCUS_NONE
+	btn.focus_mode = Control.FOCUS_ALL
 	btn.icon = _icon(spec[3])
 	CsgBlockoutUiTheme.tint_command_icon(btn)
 	btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -264,7 +289,7 @@ func _cell(cell_name: String, icon: Texture2D, s: float, on_pressed: Callable) -
 	var btn: Button = Button.new()
 	btn.name = cell_name
 	btn.flat = true
-	btn.focus_mode = Control.FOCUS_NONE
+	btn.focus_mode = Control.FOCUS_ALL
 	btn.icon = icon
 	btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	btn.add_theme_constant_override(&"icon_max_width", int(round(BASE_ICON * s)))
@@ -276,20 +301,43 @@ func _cell(cell_name: String, icon: Texture2D, s: float, on_pressed: Callable) -
 ## Texts and tooltips in the current language.
 func _translate() -> void:
 	CsgBlockoutI18n.translate_node(self)
+	_material_heading.text = CsgBlockoutI18n.t("DEFAULT_MATERIAL")
+	if _material_heading.text == "DEFAULT_MATERIAL":
+		_material_heading.text = CsgBlockoutI18n.t("MATERIAL")
 	var hint: String = CsgBlockoutI18n.t("SHAPE_BUTTON_HINT")
 	var shapes: Node = find_child("ShapeGrid", true, false)
 	if shapes != null:
 		for btn: Node in shapes.get_children():
 			(btn as Button).tooltip_text = "%s\n%s" % [CsgBlockoutI18n.t(btn.get_meta("label_key")), hint]
 	_sync_operations()
+	_sync_materials()
 
 func update_language() -> void:
 	_translate()
 
-## Reflects the active viewport tool on the tool buttons.
-func set_active_tool(tool_id: StringName) -> void:
+func _build_repeat_button(s: float) -> Button:
+	_repeat_button = Button.new()
+	_repeat_button.name = "RepeatDrawing"
+	_repeat_button.toggle_mode = true
+	_repeat_button.disabled = true
+	_repeat_button.custom_minimum_size.y = round(BASE_CELL_HEIGHT * s)
+	_repeat_button.add_theme_font_size_override(&"font_size", int(round(BASE_FONT_SIZE * s)))
+	_repeat_button.text = CsgBlockoutI18n.t("TAG_LOCKED")
+	_repeat_button.tooltip_text = CsgBlockoutI18n.t("REPEAT_DRAWING_TOOLTIP")
+	_repeat_button.set_meta("i18n_text_key", "TAG_LOCKED")
+	_repeat_button.set_meta("i18n_tooltip_key", "REPEAT_DRAWING_TOOLTIP")
+	_repeat_button.toggled.connect(func(enabled: bool) -> void: repeat_toggled.emit(enabled))
+	return _repeat_button
+
+## Reflects the active viewport tool and whether it stays active after a result.
+func set_tool_state(tool_id: StringName, repeating: bool) -> void:
+	var drawing_active: bool = false
 	for btn: Button in _tool_buttons:
-		btn.set_pressed_no_signal(btn.get_meta("tool_id") == tool_id)
+		var selected: bool = btn.get_meta("tool_id") == tool_id
+		btn.set_pressed_no_signal(selected)
+		drawing_active = drawing_active or selected
+	_repeat_button.disabled = not drawing_active
+	_repeat_button.set_pressed_no_signal(drawing_active and repeating)
 
 func _queue_sync() -> void:
 	if _sync_queued:
@@ -317,8 +365,6 @@ func _sync_operations() -> void:
 		btn.set_pressed_no_signal(ops.size() == 1 and ops.has(btn.get_meta("operation")))
 		var tip: String = CsgBlockoutI18n.t(btn.get_meta("tooltip_key"))
 		btn.tooltip_text = tip if not ops.is_empty() else "%s\n(%s)" % [tip, reason]
-	if _apply != null:
-		_apply.disabled = ops.is_empty()
 
 func _sync_materials() -> void:
 	var preset: int = config.material_preset if config else CsgBlockoutConfig.MaterialPreset.GRID_LIGHT
@@ -326,6 +372,36 @@ func _sync_materials() -> void:
 		(_material_buttons[key] as Button).set_pressed_no_signal(key == preset)
 	if _picker != null:
 		_picker.set_pressed_no_signal(preset == CsgBlockoutConfig.MaterialPreset.CUSTOM)
+	var count: int = _material_targets().size()
+	_apply.disabled = count == 0
+	_apply.text = str(count)
+	var label: String = CsgBlockoutI18n.t("APPLY_MATERIAL_TO_SELECTED")
+	_apply.accessibility_name = "%s (%d)" % [label, count]
+	_apply.tooltip_text = _apply.accessibility_name if count > 0 else CsgBlockoutI18n.t("REASON_SELECT_MATERIAL_TARGET")
+
+## A CSG container contributes its editable primitives, including subtractive
+## shapes whose material can be visible on cut surfaces.
+func _material_targets() -> Array[CSGShape3D]:
+	var targets: Array[CSGShape3D] = []
+	var root: Node = CsgBlockoutSceneOps.edited_root()
+	if root == null:
+		return targets
+	var seen: Dictionary[Node, bool] = {}
+	var pending: Array[Node] = EditorInterface.get_selection().get_selected_nodes()
+	while not pending.is_empty():
+		var node: Node = pending.pop_back()
+		if not node is CSGShape3D or seen.has(node):
+			continue
+		seen[node] = true
+		pending.append_array(node.get_children())
+		var scene_owner: Node = node.owner
+		if node != root and (scene_owner == null or (scene_owner != root and not root.is_editable_instance(scene_owner))):
+			continue
+		for property: Dictionary in node.get_property_list():
+			if property.name == &"material" and not (property.usage & PROPERTY_USAGE_READ_ONLY):
+				targets.append(node as CSGShape3D)
+				break
+	return targets
 
 func _set_preset(preset: CsgBlockoutConfig.MaterialPreset) -> void:
 	if config:
@@ -334,16 +410,13 @@ func _set_preset(preset: CsgBlockoutConfig.MaterialPreset) -> void:
 	_sync_materials()
 
 func _apply_to_selected() -> void:
-	var nodes: Array[Node] = []
-	for n: Node in EditorInterface.get_selection().get_selected_nodes():
-		if n is CSGShape3D:
-			nodes.append(n)
+	var nodes: Array[CSGShape3D] = _material_targets()
 	if nodes.is_empty():
-		CsgBlockoutStatus.show(CsgBlockoutI18n.t("REASON_SELECT_CSG"), true)
+		CsgBlockoutStatus.show(CsgBlockoutI18n.t("REASON_SELECT_MATERIAL_TARGET"), true)
 		return
 	var material: Material = config.get_active_material() if config else null
 	var action: CsgBlockoutSceneOps.Action = CsgBlockoutSceneOps.Action.new(CsgBlockoutI18n.t("APPLY_MATERIAL"))
-	for n: Node in nodes:
+	for n: CSGShape3D in nodes:
 		action.set_property(n, &"material", material)
 	action.commit()
 	CsgBlockoutStatus.show(CsgBlockoutI18n.tf("STATUS_MATERIAL_APPLIED", [nodes.size()]))

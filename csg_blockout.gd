@@ -21,15 +21,23 @@ static var csg_plugin_path: String
 static var undo_manager: EditorUndoRedoManager
 
 var pie_menu: CsgPieMenu
-var pie_menu_tab_pressed_time: int = 0
+var _pie_shortcut_pressed_at: int = -1
 # Viewport camera and cursor position where the pie menu was opened; new shapes
 # are placed on the surface under that point.
 var _pie_camera: Camera3D
 var _pie_screen_pos: Vector2 = Vector2.ZERO
 ## Second click on the same tool button within this time keeps the tool on.
 const TOOL_DOUBLE_CLICK_MS: int = 400
+const PIE_DIRECTIONS: Dictionary[Key, Vector2] = {
+	KEY_UP: Vector2.UP,
+	KEY_RIGHT: Vector2.RIGHT,
+	KEY_DOWN: Vector2.DOWN,
+	KEY_LEFT: Vector2.LEFT,
+}
 var _last_tool_click: StringName = &""
 var _last_tool_click_time: int = 0
+const CSG_SELECTION_FILL: Shader = preload("res://addons/csg_blockout/res/shaders/csg_selection_fill.gdshader")
+var _csg_gizmo_fill_alpha: Dictionary[StandardMaterial3D, float] = {}
 
 static func _icon(file_name: String) -> Texture2D:
 	var path: String = csg_plugin_path.path_join("res/icons").path_join(file_name)
@@ -56,7 +64,7 @@ func _get_pie_menu_items() -> Array[Dictionary]:
 		{"label": CsgBlockoutI18n.t("TOOL_CUT"), "type": "action", "action_id": &"draw_cut", "icon": _icon("cut.svg")},
 		{"label": CsgBlockoutI18n.t("DOOR"), "type": "action", "action_id": &"opening_door", "icon": _icon("door.svg")},
 		{"label": CsgBlockoutI18n.t("WINDOW"), "type": "action", "action_id": &"opening_window", "icon": _icon("window.svg")},
-		{"label": CsgBlockoutI18n.t("PIE_PLAY"), "type": "action", "action_id": &"play_here_cursor", "icon": _icon("play_here.svg")},
+		{"label": CsgBlockoutI18n.t("PIE_PLAY_CURSOR"), "type": "action", "action_id": &"play_here_cursor", "icon": _icon("play_here.svg")},
 		{"label": CsgBlockoutI18n.t("PIE_SHAPES"), "type": "submenu", "icon": _icon("cyliner.svg"), "tint_icon": false, "children": _get_shape_menu()},
 		{"label": CsgBlockoutI18n.t("MORE_MENU"), "type": "submenu", "children": _get_more_menu()},
 	]
@@ -142,7 +150,8 @@ func _enter_tree() -> void:
 	tools.register_tool(&"draw", _draw_tool)
 	tools.register_tool(&"opening", _opening_tool)
 	tools.register_tool(&"array", CsgBlockoutArrayTool.new())
-	tools.active_tool_changed.connect(sidebar.set_active_tool)
+	tools.tool_state_changed.connect(sidebar.set_tool_state)
+	sidebar.repeat_toggled.connect(tools.set_locked)
 	set_input_event_forwarding_always_enabled()
 	set_force_draw_over_forwarding_enabled()
 	var grid: CsgBlockoutGrid = CsgBlockoutGrid.get_grid()
@@ -151,15 +160,43 @@ func _enter_tree() -> void:
 	var selection: EditorSelection = EditorInterface.get_selection()
 	if not selection.selection_changed.is_connected(_on_selection_changed):
 		selection.selection_changed.connect(_on_selection_changed)
+	_bias_csg_gizmo_fills.call_deferred()
 
 func _handles(object: Object) -> bool:
 	return object is Node3D
 
 func _on_selection_changed() -> void:
 	update_overlays()
+	_bias_csg_gizmo_fills.call_deferred()
+
+func _bias_csg_gizmo_fills() -> void:
+	if not is_inside_tree():
+		return
+	for node: Node in EditorInterface.get_selection().get_selected_nodes():
+		if not node is CSGShape3D:
+			continue
+		for node_gizmo: Node3DGizmo in node.get_gizmos():
+			var gizmo := node_gizmo as EditorNode3DGizmo
+			if gizmo == null:
+				continue
+			var gizmo_plugin: EditorNode3DGizmoPlugin = gizmo.get_plugin()
+			if gizmo_plugin == null or not gizmo_plugin.is_class(&"CSGShape3DGizmoPlugin"):
+				continue
+			# Reuse the native fill geometry and color with a depth bias.
+			for operation: String in ["union", "intersection", "subtraction"]:
+				var fill: StandardMaterial3D = gizmo_plugin.get_material("shape_%s_solid_material" % operation, gizmo)
+				if fill == null or fill.next_pass != null or is_zero_approx(fill.albedo_color.a):
+					continue
+				var biased_fill := ShaderMaterial.new()
+				biased_fill.shader = CSG_SELECTION_FILL
+				biased_fill.render_priority = fill.render_priority
+				biased_fill.set_shader_parameter(&"fill_color", fill.albedo_color)
+				_csg_gizmo_fill_alpha[fill] = fill.albedo_color.a
+				fill.next_pass = biased_fill
+				fill.albedo_color.a = 0.0
 
 func _on_scene_changed(_scene_root: Node) -> void:
-	CsgBlockoutValidator.clear()
+	CsgBlockoutValidator.clear(CsgBlockoutValidator.ScanState.SCENE_CHANGED)
 	if outliner != null:
 		outliner.clear_solo()
 		outliner.mark_dirty()
@@ -168,6 +205,9 @@ func _on_scene_changed(_scene_root: Node) -> void:
 func _forward_3d_gui_input(viewport_camera: Camera3D, event: InputEvent) -> int:
 	var result: int = _pie_menu_input(viewport_camera, event)
 	if result != EditorPlugin.AFTER_GUI_INPUT_PASS:
+		if event is InputEventKey:
+			# STOP stops the 3D editor callback. The window must also skip GUI focus navigation.
+			get_viewport().set_input_as_handled()
 		return result
 	return tools.handle_input(viewport_camera, event)
 
@@ -180,48 +220,60 @@ func _pie_menu_input(viewport_camera: Camera3D, event: InputEvent) -> int:
 		tools.camera = viewport_camera
 		tools.mouse_pos = (event as InputEventMouse).position
 		tools.has_mouse = true
-	if event is InputEventKey and event.keycode == KEY_A and not event.echo and _is_action_key_held(event):
-		if event.pressed:
-			if not is_instance_valid(pie_menu):
-				# Prevent menu from opening during viewport fly navigation
-				if not Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
-					_open_pie_menu(viewport_camera)
-				else:
-					return EditorPlugin.AFTER_GUI_INPUT_PASS
-			return EditorPlugin.AFTER_GUI_INPUT_STOP
-		else:
-			if is_instance_valid(pie_menu):
-				if Time.get_ticks_msec() - pie_menu_tab_pressed_time > 200:
-					# Hold mode release
+	if event is InputEventKey:
+		if event.keycode == KEY_A:
+			if not event.pressed and _pie_shortcut_pressed_at >= 0:
+				var elapsed: int = Time.get_ticks_msec() - _pie_shortcut_pressed_at
+				_pie_shortcut_pressed_at = -1
+				if is_instance_valid(pie_menu) and not pie_menu.using_keyboard and elapsed > 200:
 					pie_menu.execute_active_item(true)
 				return EditorPlugin.AFTER_GUI_INPUT_STOP
+			if event.pressed and _is_pie_shortcut(event):
+				# Leave A available for viewport fly navigation.
+				if Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
+					return EditorPlugin.AFTER_GUI_INPUT_PASS
+				if not event.echo:
+					if not is_instance_valid(pie_menu):
+						_open_pie_menu(viewport_camera)
+					_pie_shortcut_pressed_at = Time.get_ticks_msec()
+				return EditorPlugin.AFTER_GUI_INPUT_STOP
+		if is_instance_valid(pie_menu):
+			match event.keycode:
+				KEY_UP, KEY_RIGHT, KEY_DOWN, KEY_LEFT:
+					if event.pressed:
+						pie_menu.navigate(PIE_DIRECTIONS[event.keycode])
+					return EditorPlugin.AFTER_GUI_INPUT_STOP
+				KEY_ENTER, KEY_KP_ENTER:
+					if event.pressed and not event.echo:
+						pie_menu.confirm_keyboard_selection()
+					return EditorPlugin.AFTER_GUI_INPUT_STOP
+				KEY_ESCAPE:
+					if event.pressed and not event.echo:
+						pie_menu.execute_back(true)
+					return EditorPlugin.AFTER_GUI_INPUT_STOP
 
 	if is_instance_valid(pie_menu):
-		if event is InputEventKey and (event as InputEventKey).keycode == KEY_ESCAPE:
-			if event.pressed:
-				_close_pie_menu()
-			return EditorPlugin.AFTER_GUI_INPUT_STOP
 		if event is InputEventMouseButton:
 			if event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+				pie_menu.set_pointer_global(tools.to_global(event.position))
 				pie_menu.execute_active_item(true)
-				return EditorPlugin.AFTER_GUI_INPUT_STOP
 			elif event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
+				pie_menu.set_pointer_global(tools.to_global(event.position))
 				pie_menu.execute_back()
-				return EditorPlugin.AFTER_GUI_INPUT_STOP
 			return EditorPlugin.AFTER_GUI_INPUT_STOP
 
 		if event is InputEventMouseMotion:
-			pie_menu.set_pointer_global(tools.to_global((event as InputEventMouseMotion).position))
+			pie_menu.set_pointer_global(tools.to_global(event.position))
 			return EditorPlugin.AFTER_GUI_INPUT_STOP
 
 	return EditorPlugin.AFTER_GUI_INPUT_PASS
 
-func _is_action_key_held(event: InputEventWithModifiers) -> bool:
+func _is_pie_shortcut(event: InputEventKey) -> bool:
 	var key: Key = config.action_key if config else KEY_SHIFT
-	return (key == KEY_SHIFT and event.shift_pressed) \
-		or (key == KEY_CTRL and event.ctrl_pressed) \
-		or (key == KEY_ALT and event.alt_pressed) \
-		or (key == KEY_META and event.meta_pressed)
+	return (key == KEY_SHIFT) == event.shift_pressed \
+		and (key == KEY_CTRL) == event.ctrl_pressed \
+		and (key == KEY_ALT) == event.alt_pressed \
+		and (key == KEY_META) == event.meta_pressed
 
 func _open_pie_menu(viewport_camera: Camera3D) -> void:
 	pie_menu = CsgPieMenu.new()
@@ -235,8 +287,10 @@ func _open_pie_menu(viewport_camera: Camera3D) -> void:
 	base_control.add_child(pie_menu)
 
 	_pie_camera = viewport_camera
-	_pie_screen_pos = tools.mouse_pos
-	var global_pos: Vector2 = tools.to_global(tools.mouse_pos) if tools.has_mouse else base_control.get_global_mouse_position()
+	var container: Control = viewport_camera.get_viewport().get_parent() as Control
+	_pie_screen_pos = tools.mouse_pos if tools.has_mouse and tools.camera == viewport_camera else container.get_local_mouse_position()
+	tools.camera = viewport_camera
+	var global_pos: Vector2 = tools.to_global(_pie_screen_pos)
 	var mouse_pos: Vector2 = base_control.get_global_transform().affine_inverse() * global_pos
 
 	# Keep the menu and its submenus inside the window.
@@ -247,9 +301,8 @@ func _open_pie_menu(viewport_camera: Camera3D) -> void:
 	mouse_pos.y = clampf(mouse_pos.y, minf(margin, rect_size.y * 0.5), maxf(rect_size.y - margin, rect_size.y * 0.5))
 
 	pie_menu.position = mouse_pos
-	pie_menu.set_pointer_global(global_pos)
 	pie_menu.setup(items, ed_scale)
-	pie_menu_tab_pressed_time = Time.get_ticks_msec()
+	pie_menu.set_pointer_global(global_pos)
 
 func _close_pie_menu() -> void:
 	if is_instance_valid(pie_menu):
@@ -304,10 +357,12 @@ func _tool_for(action_id: StringName) -> Array:
 func _on_action_requested(action_id: StringName, from_pie: bool = false) -> void:
 	var tool_spec: Array = _tool_for(action_id)
 	if not tool_spec.is_empty():
+		tools.camera = _action_viewport_camera(from_pie)
 		if from_pie:
 			_start_tool(tool_spec[0], tool_spec[1])
 		else:
 			_toggle_tool(action_id, tool_spec[0], tool_spec[1])
+		CsgBlockoutToolManager.focus_viewport(tools.camera)
 		return
 	match action_id:
 		&"snap_to_grid":
@@ -332,7 +387,7 @@ func _on_action_requested(action_id: StringName, from_pie: bool = false) -> void
 			if is_instance_valid(_pie_camera):
 				CsgBlockoutPlayHere.launch(CsgBlockoutPlayHere.spawn_for(_pie_camera, tools.ray_pos(_pie_screen_pos)))
 		&"play_here":
-			var cam: Camera3D = tools.camera if tools.camera != null else EditorInterface.get_editor_viewport_3d(0).get_camera_3d()
+			var cam: Camera3D = _action_viewport_camera()
 			if cam != null:
 				CsgBlockoutPlayHere.launch(CsgBlockoutPlayHere.spawn_for(cam, cam.get_viewport().get_visible_rect().get_center()))
 		&"validate":
@@ -353,7 +408,18 @@ func _on_action_requested(action_id: StringName, from_pie: bool = false) -> void
 		&"array":
 			var array_tool: CsgBlockoutTool = tools.get_tool(&"array")
 			if not CsgBlockoutSelection.top_level_nodes().is_empty():
+				tools.camera = _action_viewport_camera(from_pie)
 				tools.activate(array_tool)
+				CsgBlockoutToolManager.focus_viewport(tools.camera)
+
+func _action_viewport_camera(from_pie: bool = false) -> Camera3D:
+	if from_pie and is_instance_valid(_pie_camera):
+		return _pie_camera
+	if is_instance_valid(tools.camera):
+		var container: Control = tools.camera.get_viewport().get_parent() as Control
+		if container != null and container.is_visible_in_tree():
+			return tools.camera
+	return EditorInterface.get_editor_viewport_3d(0).get_camera_3d()
 
 ## Turns the selected CSG shapes into `op` and says so on the status line.
 func _set_operation(op: CSGShape3D.Operation, op_key: String) -> void:
@@ -365,7 +431,7 @@ func _set_operation(op: CSGShape3D.Operation, op_key: String) -> void:
 
 ## Surface under the center of the last used 3D viewport (or null).
 func _viewport_center_hit() -> CsgBlockoutRaycast.Hit:
-	var cam: Camera3D = tools.camera if tools.camera != null else EditorInterface.get_editor_viewport_3d(0).get_camera_3d()
+	var cam: Camera3D = _action_viewport_camera()
 	if cam == null:
 		return null
 	var hit: CsgBlockoutRaycast.Hit = CsgBlockoutRaycast.cast(cam, cam.get_viewport().get_visible_rect().get_center())
@@ -379,8 +445,6 @@ func _toggle_tool(action_id: StringName, tool: CsgBlockoutTool, mode: int) -> vo
 	if same and action_id == _last_tool_click and now - _last_tool_click_time < TOOL_DOUBLE_CLICK_MS:
 		_last_tool_click = &""
 		tools.set_locked(true)
-		# The second click toggled the button off; show the tool as on again.
-		tools.active_tool_changed.emit(tool.get_id())
 		return
 	_last_tool_click = action_id
 	_last_tool_click_time = now
@@ -388,8 +452,6 @@ func _toggle_tool(action_id: StringName, tool: CsgBlockoutTool, mode: int) -> vo
 		tools.deactivate()
 		return
 	_start_tool(tool, mode)
-	# Keyboard focus back to the viewport, so Esc and the tool keys work right away.
-	CsgBlockoutToolManager.focus_viewport(tools.camera)
 
 func _start_tool(tool: CsgBlockoutTool, mode: int, locked: bool = false) -> void:
 	if tools.active == tool:
@@ -407,6 +469,10 @@ func _exit_tree() -> void:
 	var selection: EditorSelection = EditorInterface.get_selection()
 	if selection.selection_changed.is_connected(_on_selection_changed):
 		selection.selection_changed.disconnect(_on_selection_changed)
+	for fill: StandardMaterial3D in _csg_gizmo_fill_alpha:
+		fill.next_pass = null
+		fill.albedo_color.a = _csg_gizmo_fill_alpha[fill]
+	_csg_gizmo_fill_alpha.clear()
 	CsgBlockoutRaycast.clear_cache()
 	CsgBlockoutValidator.clear()
 

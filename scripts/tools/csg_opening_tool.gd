@@ -195,5 +195,5 @@ func chip() -> Dictionary:
 		"title": CsgBlockoutI18n.t("WINDOW" if window else "DOOR"),
 		"step": step,
 		"accent": ACCENT,
-		"tags": [{"key": "F", "label": CsgBlockoutI18n.t("FRAME"), "on": _frame, "toggle": _toggle_frame}],
+		"tags": [{"key": "F", "label": CsgBlockoutI18n.t("FRAME_ON" if _frame else "FRAME_OFF"), "on": _frame, "toggle": _toggle_frame}],
 	}

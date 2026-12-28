@@ -61,7 +61,7 @@ func _build() -> void:
 	_grid_option = OptionButton.new()
 	_grid_option.name = "GridSize"
 	_grid_option.flat = true
-	_grid_option.focus_mode = Control.FOCUS_NONE
+	_grid_option.focus_mode = Control.FOCUS_ALL
 	_grid_option.set_meta("i18n_tooltip_key", "GRID_SIZE_TOOLTIP")
 	# Compact: the popup still lists every size; the button only shows the current one.
 	_grid_option.fit_to_longest_item = false
@@ -76,7 +76,7 @@ func _build() -> void:
 	_snap_button.name = "SnapToggle"
 	_snap_button.flat = true
 	_snap_button.toggle_mode = true
-	_snap_button.focus_mode = Control.FOCUS_NONE
+	_snap_button.focus_mode = Control.FOCUS_ALL
 	_snap_button.set_meta("i18n_tooltip_key", "SNAP_TOOLTIP")
 	_snap_button.icon = editor_icon(&"SnapGrid")
 	_snap_button.toggled.connect(_on_snap_toggled)
@@ -88,7 +88,7 @@ func _build() -> void:
 	var validate_button: Button = _add_action_button(&"validate", _plugin_icon("validate.svg"), "", "VALIDATE_TOOLTIP")
 	validate_button.set_meta("i18n_accessible_name_key", "VALIDATE")
 	CsgBlockoutUiTheme.tint_command_icon(validate_button)
-	var play_button: Button = _add_action_button(&"play_here", _plugin_icon("play_here.svg"), "PIE_PLAY", "PLAY_HERE_TOOLTIP")
+	var play_button: Button = _add_action_button(&"play_here", _plugin_icon("play_here.svg"), "TOP_PLAY", "PLAY_HERE_TOOLTIP")
 	CsgBlockoutUiTheme.tint_command_icon(play_button)
 	# One button whose icon follows the selection (freeze CSG / unfreeze frozen): its
 	# width never changes, so the toolbar doesn't re-wrap.
@@ -98,6 +98,7 @@ func _build() -> void:
 	_more_button = MenuButton.new()
 	_more_button.name = "MoreActions"
 	_more_button.flat = true
+	_more_button.focus_mode = Control.FOCUS_ALL
 	_more_button.icon = _plugin_icon("more_actions.svg")
 	_more_button.set_meta("i18n_tooltip_key", "MORE_ACTIONS_TOOLTIP")
 	_more_button.set_meta("i18n_accessible_name_key", "MORE_ACTIONS_TOOLTIP")
@@ -112,7 +113,7 @@ func _add_action_button(action_id: StringName, icon: Texture2D, text_key: String
 	var btn: Button = Button.new()
 	btn.name = "Action_" + String(action_id)
 	btn.flat = true
-	btn.focus_mode = Control.FOCUS_NONE
+	btn.focus_mode = Control.FOCUS_ALL
 	btn.icon = icon
 	if not text_key.is_empty():
 		btn.text = CsgBlockoutI18n.t(text_key)

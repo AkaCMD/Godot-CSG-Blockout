@@ -16,6 +16,7 @@ const EDIT_ACCENT: Color = Color(0.3, 0.9, 1.0)
 
 static var enabled: bool = true
 static var _loaded: bool = false
+static var _size_pattern: RegEx = RegEx.create_from_string("\\A\\+?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?\\z")
 
 ## Clickable labels drawn last, per camera: [{"rect": Rect2, "node": Node3D, "axis": int}].
 var _labels: Dictionary = {}
@@ -200,13 +201,28 @@ func _open_editor(entry: Dictionary) -> void:
 	edit.text = CsgBlockoutDrawTool._fmt(CsgBlockoutShapeInfo.world_size(node)[axis])
 	edit.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	edit.select_all_on_focus = true
+	edit.keep_editing_on_text_submit = true
 	edit.custom_minimum_size = Vector2(maxf(rect.size.x, 72.0 * scale), rect.size.y + 4.0 * scale)
 	edit.top_level = true
 	EditorInterface.get_base_control().add_child(edit)
 	edit.global_position = manager.to_global(rect.position - Vector2(0.0, 2.0 * scale))
+	var feedback: PanelContainer = PanelContainer.new()
+	feedback.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	feedback.hide()
+	edit.add_child(feedback)
+	feedback.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	var message: Label = Label.new()
+	message.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	message.text = CsgBlockoutI18n.t("DIMENSIONS_INVALID")
+	message.add_theme_color_override(&"font_color", edit.get_theme_color(&"error_color", &"Editor"))
+	feedback.add_child(message)
+	edit.text_changed.connect(func(_text: String) -> void: feedback.hide())
 	edit.text_submitted.connect(func(text: String) -> void:
-		_close_editor()
-		apply_size(node, axis, text))
+		if apply_size(node, axis, text):
+			_close_editor()
+		else:
+			feedback.show()
+			edit.grab_focus())
 	edit.focus_exited.connect(_close_editor)
 	edit.gui_input.connect(func(ev: InputEvent) -> void:
 		if ev is InputEventKey and ev.is_pressed() and (ev as InputEventKey).keycode == KEY_ESCAPE:
@@ -226,12 +242,19 @@ func _close_editor() -> void:
 ## Sets the world size of `node` along local `axis` (0 W, 1 H, 2 D) from typed text
 ## such as "2.5", "2,5" or "2.5 m", as one undo step. Returns false for bad input.
 static func apply_size(node: Node3D, axis: int, text: String) -> bool:
-	var value: float = text.strip_edges().replace(",", ".").trim_suffix("m").strip_edges().to_float()
-	if value <= 0.0 or not is_instance_valid(node) or not node.is_inside_tree():
+	var normalized: String = text.strip_edges().trim_suffix("m").strip_edges().replace(",", ".")
+	if _size_pattern.search(normalized) == null:
+		return false
+	var value: float = normalized.to_float()
+	if not is_finite(value) or value <= 0.0 or not is_instance_valid(node) or not node.is_inside_tree():
 		return false
 	var xf: Transform3D = node.global_transform
 	var axis_scale: float = maxf(xf.basis[axis].length(), 0.0001)
 	var local: float = value / axis_scale
+	# Geometry uses the engine's vector precision, which may be narrower than float.
+	var geometry_size: float = Vector3(local, 0.0, 0.0).x
+	if not is_finite(geometry_size) or geometry_size <= 0.0:
+		return false
 	var up: Vector3 = xf.basis.y.normalized()
 	var room: CSGCombiner3D = CsgBlockoutRoom.room_of(node)
 	if room != null and node is CSGBox3D:
