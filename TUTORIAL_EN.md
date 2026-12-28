@@ -28,13 +28,13 @@ In Godot, every CSG node inside a `CSGCombiner3D` (or any CSG parent) contribute
 ## 2. Blocking Out a Room
 
 ### The tool palette and the pie menu
-The palette on the left of the 3D viewport is always there. From the top: the drawing tools **Box**, **Room**, **Cut**, **Door** and **Window**; the primitives; the boolean operation of the selected shapes; grid materials; and the level helpers (ruler, player reference). `Shift + A` opens the same tools as a pie menu at the cursor, with **Play**, **Shapes ›** and **More ›** (freeze, duplicate, snap, change the operation, player reference).
+The palette on the left of the 3D viewport is always there. From the top: the drawing tools **Box**, **Room**, **Cut**, **Door** and **Window**; the primitives; the boolean operation of the selected shapes; grid materials; and the level helpers (ruler, player reference). Press `Shift + A` to open the pie menu at the pointer. Common drawing tools are on the first level. Open **Shapes ›** for primitives or **More ›** for editing commands. Choose **Play from Cursor** to start a playtest where you opened the menu.
 
 ![The tool palette with a selected box: face arrows, dimension labels and its operation](DocsImages/Palette_EN.webp)
 
 ![The pie menu](DocsImages/PieMenu_EN.webp)
 
-A tool does one thing and hands control back: draw one box or cut one door, and you're back to selecting. **Double-click** a tool to keep it on for several uses. While a tool is on, the card at the top of the viewport names it, says what to do next and shows the keys it takes; `Esc`, a right-click or the card's **Esc** leaves it.
+Drawing tools return to selection after one result. Turn on **Repeat** in the sidebar or double-click a drawing tool to keep it active. The hint card at the top of the viewport shows the next action and available keys. Press `Esc`, right-click, or click **Esc** on the card to exit.
 
 ![A tool's hint card](DocsImages/ToolHint_EN.webp)
 
@@ -50,12 +50,12 @@ To edit a floor or wall individually, select the room and click **Split Room** i
 A box drawn on a CSG surface joins that surface's tree (so it merges with it); drawn on empty ground it goes to the scene root. Hold `Shift` while drawing to make it a separate object anyway.
 
 ### Cut doors, windows and openings
-- Click **Door** or **Window**, hover a wall and click. The cut is aligned to the wall and goes through its measured thickness. A door drops to the floor; a window sits at sill height. Press `F` to add a frame. Sizes are in Project Settings under `addons/csg_blockout/openings`.
+- Click **Door** or **Window**, hover a wall and click. The cut is aligned to the wall and goes through its measured thickness. A door drops to the floor; a window sits at sill height. Press `F` or click **Frame on / Frame off** in the hint card to toggle a frame. Sizes are in Project Settings under `addons/csg_blockout/openings`.
 - For any other opening, use **Cut**: drag the outline on a surface and release, and it cuts straight through. The cut lands in the CSG tree it was drawn on; a lone wall gets wrapped into a new combiner automatically.
 
 ### Shape and arrange
 - **Face arrows**: a selected box, cylinder, stairs, room, wedge, arch, curved wall or spiral stairs shows an arrow on every face that points toward you. Drag one to push or pull that face; the opposite face stays put and the face lands on the grid. One undo step per drag.
-- **Typed sizes**: the width, height and depth labels of a selected shape are clickable. Click one, type a size (`2.5`, `2,5` and `2.5 m` all work) and press `Enter`; the bottom stays where it is.
+- **Typed sizes**: click an editable dimension label, type a size such as `2.5` or `2.5 m`, and press `Enter`. Curved walls and spiral stairs accept typed height.
 - **Whole tree**: a click selects the primitive under the cursor; a double-click selects the whole CSG tree it belongs to.
 - **Operations**: the palette's union, subtraction and intersection buttons change the selected shapes and show which operation they have. There is no hidden "current operation": new shapes are always unions.
 - **Grid**: `[` / `]` changes the grid size (0.125–8 m) for every tool; the toggle next to the size in the toolbar turns snapping off (holding `Ctrl` while dragging inverts it).
@@ -65,12 +65,14 @@ A box drawn on a CSG surface joins that surface's tree (so it merges with it); d
 - **⋯ › Shortcuts** lists every key with your current bindings.
 
 ### Grid materials
-The palette has three world-aligned grid materials (**Light**, **Dark**, **Orange Accent**), an untextured mode and a slot for your own material. The grid never stretches, so 1 m squares stay 1 m whatever you resize. The highlighted swatch is the material new shapes get; select shapes and click **Apply Material to Selected** to give it to them.
+The highlighted **Default Material** swatch on the left is used for new shapes. The three grid presets use a world-aligned 1 m grid by default. To change existing shapes, select the primitives or a room, then click the apply button below the swatches. The number on the button shows how many editable primitives will receive the material.
+
+To customize one primitive that uses a plugin grid material, select it and open **Grid Material** in the Inspector. Set a **Theme Color** or choose a **Grid Alignment**. **World** keeps the grid continuous across adjacent shapes. **Local** moves and rotates the grid with the primitive.
 
 ![Material Presets & Quick Apply Demo](DocsImages/MaterialPresets.webp)
 
 ### Keep big levels fast
-Godot rebuilds the whole CSG tree a changed shape belongs to. Give every room or area its own tree, for example a plain `Node3D` "Level" with one combiner per room, instead of one combiner for the whole level. Editing then stays at about 2 ms per change however big the level grows (see [BENCHMARKS.md](BENCHMARKS.md)). To split an existing level, select its level-wide combiner in the **Blockout** outliner and click **Ungroup**.
+Godot rebuilds the whole CSG tree a changed shape belongs to. Give every room or area its own tree, for example a plain `Node3D` "Level" with one combiner per room, instead of one combiner for the whole level. In the benchmark scenes with 24–400 primitives, moving a wall in that layout took about 2 ms to rebuild at the median. See [BENCHMARKS.md](BENCHMARKS.md) for the setup and reproduction steps. To split an existing level, select its level-wide combiner in the **Blockout** outliner and click **Ungroup**.
 
 The **Blockout** dock tab lists only CSG trees and frozen blockout, with show/hide, solo (editor-only), lock, filtering, group/ungroup, and **semantic renaming** that turns auto-generated names into names like `Wall_Corridor_01`.
 
@@ -92,17 +94,17 @@ The **Blockout** dock tab lists only CSG trees and frozen blockout, with show/hi
 "⋯ > Tag As" marks the selection as **wall**, **floor**, **hazard** or **interactive**. Tagged shapes get a color-coded grid material and a `csg_blockout_tag` metadata your game can read. "⋯ > Export Legend (SVG)…" writes a legend for design documents.
 
 ### Play it
-**Play** in the toolbar runs the current scene with a test character at the point in the middle of the viewport, facing the way the camera faces. **Play** in the pie menu uses the point under the menu instead, and you can bind a shortcut for "at the cursor" in Editor Settings.
+Save the scene, aim the center of the 3D viewport at the floor, and click **Play** in the toolbar. The test character starts at that spot, facing the camera’s direction. To start at the pointer, move it over the starting point, press `Shift + A`, and choose **Play from Cursor**. You can also bind this action in Editor Settings.
 
 Play starts in first person. Press `V` to switch views. In third person, scroll up to bring the camera closer and down to move it farther away. Press `C` to open the camera settings and adjust follow distance, height offset, shoulder offset, and field of view in the live preview. Press `Esc` or click **Resume** to close the panel. Settings last for the current run.
 
-Controls: `WASD` move, `Space` jump, `Shift` sprint, `Ctrl` crouch, `R` back to the start, `Esc` frees the mouse, `F8` stops the game. The character jumps exactly `single_jump_height` and a sprint jump covers `sprint_jump_distance`: the same numbers the ruler and the level check use. Scenes without lights get a default sun and sky. Blockout made with the tools has collision; CSG trees or frozen blockout without it get collision for that run only (the status line says how many), so the character never falls through what you see. Nothing is added to your input map or autoloads.
+Controls: `WASD` move, `Space` jump, `Shift` sprint, `Ctrl` crouch, `R` back to the start, `Esc` frees the mouse, `F8` stops the game. The character jumps exactly `single_jump_height` and a sprint jump covers `sprint_jump_distance`: the same numbers the ruler and the level check use. Scenes without lights get a default sun and sky. Blockout made with the tools has collision; Visible CSG trees and frozen blockout without collision get it for the current playtest. The status line shows how many were updated. Nothing is added to your input map or autoloads.
 
 ---
 
 ## 4. Freezing: Reversible Bake
 
-Live CSG is great while you edit, but every CSG tree computes its booleans when the scene loads: a 400-primitive level starts about 4× slower than the same level as meshes. **Freezing** turns finished parts into plain meshes without losing the CSG.
+Live CSG computes its boolean operations when the scene loads. In the benchmark with 400 primitives, the frozen scene reached its first frame in about a quarter of the time. **Freeze** creates the mesh and stores the original CSG in the editable scene.
 
 ### Freeze and unfreeze
 1. Select a CSG tree (any shape inside it is enough) and click **Freeze** in the toolbar (or **More › Freeze** in the pie menu).
@@ -159,6 +161,6 @@ Repeats a template in a pattern: stairs, fences, pillars, rings.
 3. Add random rotation, scale and position jitter as needed.
 
 ### Spreader (`CSGSpreader3D`)
-Scatters up to 200 copies of a template inside any `Shape3D` (box, sphere, capsule, mesh…). With overlap avoidance on, a spatial hash grid keeps every copy at least `min_distance` from the others while the preview updates live.
+Provide a template and a supported sampling shape such as a box, sphere or capsule. **Spreader** places up to 200 copies. With **Avoid Overlaps** enabled, placement points must be at least `min_distance` apart. Tight spaces may yield fewer copies.
 
 Both show live previews. Use "⋯ > Bake (Repeater/Spreader)" to turn the copies into regular scene nodes (undoable), for example before freezing.
