@@ -14,11 +14,12 @@ signal repeat_toggled(enabled: bool)
 var config: CsgBlockoutConfig:
 	get: return CsgBlockoutConfig.get_config()
 
-const BASE_WIDTH: float = 72.0
-const BASE_TOOL_HEIGHT: float = 44.0
+const BASE_WIDTH: float = 124.0
+const BASE_TOOL_HEIGHT: float = 46.0
 const BASE_CELL_HEIGHT: float = 28.0
 const BASE_ICON: float = 18.0
-const BASE_FONT_SIZE: float = 11.0
+const BASE_FONT_SIZE: float = 13.0
+const BASE_HEADING_FONT_SIZE: float = 12.0
 const BASE_SEPARATION: float = 2.0
 const BASE_MARGIN: float = 6.0
 
@@ -66,6 +67,7 @@ var _picker: Button
 var _material_heading: Label
 var _apply: Button
 var _material_group: ButtonGroup = ButtonGroup.new()
+var _pane_backgrounds: Array[Panel] = []
 var _sync_queued: bool = false
 
 func _init() -> void:
@@ -159,7 +161,7 @@ func _build() -> void:
 	_material_heading = Label.new()
 	_material_heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_material_heading.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_material_heading.add_theme_font_size_override(&"font_size", int(round(BASE_FONT_SIZE * s)))
+	_material_heading.add_theme_font_size_override(&"font_size", int(round(BASE_HEADING_FONT_SIZE * s)))
 	material_pane.add_child(_material_heading)
 	var materials: GridContainer = _grid("MaterialGrid", s)
 	material_pane.add_child(materials)
@@ -201,6 +203,7 @@ func _pane(column: VBoxContainer, s: float) -> VBoxContainer:
 	var background: Panel = Panel.new()
 	background.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pane.add_child(background)
+	_pane_backgrounds.append(background)
 	var inset: MarginContainer = MarginContainer.new()
 	var spacing: int = int(round(BASE_SEPARATION * s))
 	for side: StringName in [&"margin_left", &"margin_right", &"margin_top", &"margin_bottom"]:
@@ -221,16 +224,31 @@ func _refresh_styles() -> void:
 ## names need the whole width in some languages.
 func _apply_styles(s: float) -> void:
 	var palette := CsgBlockoutUiTheme.new(self)
+	var editor_panel := get_theme_stylebox(&"panel", &"Panel") as StyleBoxFlat
+	var surface: Color = editor_panel.bg_color if editor_panel != null and editor_panel.bg_color.a == 1.0 else palette.surface
+	var pane_style: StyleBoxFlat = _box(surface, Color.TRANSPARENT, s)
+	for background: Panel in _pane_backgrounds:
+		background.add_theme_stylebox_override(&"panel", pane_style)
+
 	var accent: Color = palette.accent
+	var text: Color = CsgBlockoutUiTheme.readable_on(palette.text, surface)
+	var neutral: Color = CsgBlockoutUiTheme.readable_on(Color.TRANSPARENT, surface)
+	text = text.lerp(neutral, 0.4)
+	var disabled_text: Color = text.lerp(surface, 0.35)
 	var normal: StyleBoxEmpty = StyleBoxEmpty.new()
-	var hover: StyleBoxFlat = _box(Color(palette.text, 0.08), Color.TRANSPARENT, s)
+	var hover: StyleBoxFlat = _box(Color(text, 0.08), Color.TRANSPARENT, s)
 	var pressed: StyleBoxFlat = _box(Color(accent, 0.22), Color(accent, 0.9), s)
 	var hover_pressed: StyleBoxFlat = _box(Color(accent, 0.3), Color(accent, 1.0), s)
+	var hover_text: Color = CsgBlockoutUiTheme.readable_on(text, surface.blend(hover.bg_color))
+	var pressed_text: Color = CsgBlockoutUiTheme.readable_on(text, surface.blend(pressed.bg_color))
+	var hover_pressed_text: Color = CsgBlockoutUiTheme.readable_on(text, surface.blend(hover_pressed.bg_color))
 	for box: StyleBox in [normal, hover, pressed, hover_pressed]:
 		box.content_margin_left = 2.0 * s
 		box.content_margin_right = 2.0 * s
 		box.content_margin_top = 3.0 * s
 		box.content_margin_bottom = 3.0 * s
+	_material_heading.add_theme_stylebox_override(&"normal", normal)
+	_material_heading.add_theme_color_override(&"font_color", text)
 	for btn: Node in find_children("*", "Button", true, false):
 		var b: Button = btn as Button
 		b.flat = false
@@ -239,6 +257,12 @@ func _apply_styles(s: float) -> void:
 		b.add_theme_stylebox_override(&"hover", hover)
 		b.add_theme_stylebox_override(&"pressed", pressed)
 		b.add_theme_stylebox_override(&"hover_pressed", hover_pressed)
+		b.add_theme_color_override(&"font_color", text)
+		b.add_theme_color_override(&"font_hover_color", hover_text)
+		b.add_theme_color_override(&"font_pressed_color", pressed_text)
+		b.add_theme_color_override(&"font_hover_pressed_color", hover_pressed_text)
+		b.add_theme_color_override(&"font_focus_color", text)
+		b.add_theme_color_override(&"font_disabled_color", disabled_text)
 
 static func _box(bg: Color, border: Color, s: float) -> StyleBoxFlat:
 	var box: StyleBoxFlat = StyleBoxFlat.new()
